@@ -1261,6 +1261,19 @@ public:
    */
   static bool guiEnabled();
 
+  /**
+   * Whether Qt talks to a Wayland compositor instead of an X server
+   * (libkde3-qt chooses the window system at start-up: $QT3_PLATFORM,
+   * otherwise X11 while $DISPLAY is set). On Wayland there is no X
+   * display: qt_xdisplay() is NULL and window ids are not X windows, so
+   * the X11-only parts of KDE (NETWM/KWin, KIPC, global shortcuts, X
+   * startup notification, root window properties) are switched off.
+   *
+   * Always false with a Qt library that has no Wayland back end, and
+   * before the QApplication is constructed.
+   */
+  static bool isWayland();
+
 signals:
   /**
    * Emitted when KApplication has changed its palette due to a KControl request.

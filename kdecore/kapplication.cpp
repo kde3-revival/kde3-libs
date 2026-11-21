@@ -793,7 +793,7 @@ void KApplication::init(bool GUIenabled)
 
 #ifdef Q_WS_X11 //FIXME(E)
   // create all required atoms in _one_ roundtrip to the X server
-  if ( GUIenabled ) {
+  if ( GUIenabled && !isWayland() ) {
       const int max = 20;
       Atom* atoms[max];
       char* names[max];
@@ -852,11 +852,13 @@ void KApplication::init(bool GUIenabled)
   if (GUIenabled)
   {
 #ifdef Q_WS_X11
-    // this is important since we fork() to launch the help (Matthias)
-    fcntl(ConnectionNumber(qt_xdisplay()), F_SETFD, FD_CLOEXEC);
-    // set up the fancy (=robust and error ignoring ) KDE xio error handlers (Matthias)
-    d->oldXErrorHandler = XSetErrorHandler( kde_x_errhandler );
-    d->oldXIOErrorHandler = XSetIOErrorHandler( kde_xio_errhandler );
+    if ( !isWayland() ) {
+      // this is important since we fork() to launch the help (Matthias)
+      fcntl(ConnectionNumber(qt_xdisplay()), F_SETFD, FD_CLOEXEC);
+      // set up the fancy (=robust and error ignoring ) KDE xio error handlers (Matthias)
+      d->oldXErrorHandler = XSetErrorHandler( kde_x_errhandler );
+      d->oldXIOErrorHandler = XSetIOErrorHandler( kde_xio_errhandler );
+    }
 #endif
 
     connect( this, SIGNAL( aboutToQuit() ), this, SIGNAL( shutDown() ) );
@@ -941,7 +943,7 @@ void KApplication::init(bool GUIenabled)
 
 #ifdef Q_WS_X11
   // register a communication window for desktop changes (Matthias)
-  if (GUIenabled && kde_have_kipc )
+  if (GUIenabled && kde_have_kipc && !isWayland() )
   {
     smw = new QWidget(0,0);
     long data = 1;
@@ -1247,6 +1249,8 @@ void KApplication::commitData( QSessionManager& sm )
 static void checkRestartVersion( QSessionManager& sm )
 {
     Display* dpy = qt_xdisplay();
+    if( dpy == NULL ) // Wayland: no root window properties, KDE3 is native
+        return;
     Atom type;
     int format;
     unsigned long nitems, after;
@@ -1560,7 +1564,7 @@ void KApplication::parseCommandLine( )
     }
 
 #ifdef Q_WS_X11
-    if ( args->isSet( "waitforwm" ) ) {
+    if ( args->isSet( "waitforwm" ) && !isWayland() ) {
         Atom type;
         (void) desktop(); // trigger desktop creation, we need PropertyNotify events for the root window
         int format;
@@ -1838,6 +1842,8 @@ bool KApplication::x11EventFilter( XEvent *_event )
 void KApplication::updateUserTimestamp( unsigned long time )
 {
 #if defined Q_WS_X11
+    if( isWayland())
+        return; // no X user time; xdg-activation tokens would replace it
     if( time == 0 )
     { // get current X timestamp
         Window w = XCreateSimpleWindow( qt_xdisplay(), qt_xrootwin(), 0, 0, 1, 1, 0, 0, 0 );
@@ -2656,6 +2662,13 @@ startServiceInternal( const QCString &function,
        QCString dpystring( getenv( "DISPLAY" ));
        envs.append( QCString("DISPLAY=") + dpystring );
    }
+   if( KApplication::isWayland()) {
+       // the service runs on the same Wayland compositor as we do, even if
+       // kdeinit was started with other settings
+       envs.append( QCString("QT3_PLATFORM=wayland") );
+       if( getenv( "WAYLAND_DISPLAY" ))
+           envs.append( QCString("WAYLAND_DISPLAY=") + getenv( "WAYLAND_DISPLAY" ));
+   }
 #endif
    stream << envs;
 #if defined Q_WS_X11
@@ -3150,6 +3163,8 @@ uint KApplication::keyboardModifiers()
     Window child;
     int root_x, root_y, win_x, win_y;
     uint keybstate;
+    if( isWayland())
+        return 0;
     XQueryPointer( qt_xdisplay(), qt_xrootwin(), &root, &child,
                    &root_x, &root_y, &win_x, &win_y, &keybstate );
     return keybstate & 0x00ff;
@@ -3168,6 +3183,8 @@ uint KApplication::mouseState()
     Window root;
     Window child;
     int root_x, root_y, win_x, win_y;
+    if( isWayland())
+        return 0;
     XQueryPointer( qt_xdisplay(), qt_xrootwin(), &root, &child,
                    &root_x, &root_y, &win_x, &win_y, &mousestate );
 #elif defined(Q_WS_WIN)
@@ -3194,6 +3211,8 @@ Qt::ButtonState KApplication::keyboardMouseState()
     Window child;
     int root_x, root_y, win_x, win_y;
     uint state;
+    if( isWayland())
+        return NoButton;
     XQueryPointer( qt_xdisplay(), qt_xrootwin(), &root, &child,
                    &root_x, &root_y, &win_x, &win_y, &state );
     // transform the same way like Qt's qt_x11_translateButtonState()
@@ -3261,6 +3280,21 @@ void KApplication::sigpipeHandler(int)
 bool KApplication::guiEnabled()
 {
     return kapp && kapp->d->guiEnabled;
+}
+
+#ifdef Q_WS_X11
+// libkde3-qt with the runtime platform choice defines it (qplatform_p.h);
+// weak, so that kdelibs also runs on a Qt without the Wayland back end
+extern bool qt_wayland __attribute__((weak));
+#endif
+
+bool KApplication::isWayland()
+{
+#ifdef Q_WS_X11
+    return &qt_wayland != 0 && qt_wayland;
+#else
+    return false;
+#endif
 }
 
 void KApplication::virtual_hook( int id, void* data )
