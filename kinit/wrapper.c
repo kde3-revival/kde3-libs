@@ -81,7 +81,9 @@ static char *getDisplay()
 #endif
    if (!display || !*display)
    {
-      display = ":0";
+      /* a Wayland session without Xwayland: the name kdeinit uses */
+      const char *wl = getenv("WAYLAND_DISPLAY");
+      display = (wl && *wl) ? "NODISPLAY" : ":0";
    }
    result = malloc(strlen(display)+1);
    if (result == NULL)

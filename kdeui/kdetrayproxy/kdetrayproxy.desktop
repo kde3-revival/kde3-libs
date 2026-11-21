@@ -132,3 +132,4 @@ X-KDE-ModuleType=Library
 X-KDE-Library=kdetrayproxy
 X-KDE-FactoryName=kdetrayproxy
 X-KDE-Kded-autoload=false
+X-KDE-Kded-X11Only=true

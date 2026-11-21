@@ -251,6 +251,18 @@ KDEDModule *Kded::loadModule(const KService *s, bool onDemand)
     if (oldModule)
        return oldModule;
 
+    // modules that talk to the X server (X-KDE-Kded-X11Only=true) are not
+    // loaded when Qt runs on Wayland: there is no X display
+    if (KApplication::isWayland())
+    {
+      QVariant x11 = s->property("X-KDE-Kded-X11Only", QVariant::Bool);
+      if (x11.isValid() && x11.toBool())
+      {
+         kdDebug(7020) << "Not loading the X11-only module " << obj << " on Wayland" << endl;
+         return 0;
+      }
+    }
+
     if (onDemand)
     {
       QVariant p = s->property("X-KDE-Kded-load-on-demand", QVariant::Bool);
@@ -966,14 +978,16 @@ extern "C" KDE_EXPORT int kdemain(int argc, char *argv[])
      client->send( "*", "ksycoca", "notifyDatabaseChanged()", data );
      client->send( "ksplash", "", "upAndRunning(QString)",  QString("kded"));
 #ifdef Q_WS_X11
-     XEvent e;
-     e.xclient.type = ClientMessage;
-     e.xclient.message_type = XInternAtom( qt_xdisplay(), "_KDE_SPLASH_PROGRESS", False );
-     e.xclient.display = qt_xdisplay();
-     e.xclient.window = qt_xrootwin();
-     e.xclient.format = 8;
-     strcpy( e.xclient.data.b, "kded" );
-     XSendEvent( qt_xdisplay(), qt_xrootwin(), False, SubstructureNotifyMask, &e );
+     if( !KApplication::isWayland()) {
+       XEvent e;
+       e.xclient.type = ClientMessage;
+       e.xclient.message_type = XInternAtom( qt_xdisplay(), "_KDE_SPLASH_PROGRESS", False );
+       e.xclient.display = qt_xdisplay();
+       e.xclient.window = qt_xrootwin();
+       e.xclient.format = 8;
+       strcpy( e.xclient.data.b, "kded" );
+       XSendEvent( qt_xdisplay(), qt_xrootwin(), False, SubstructureNotifyMask, &e );
+     }
 #endif
      int result = k.exec(); // keep running
 

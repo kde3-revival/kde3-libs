@@ -1455,6 +1455,12 @@ static void kdeinit_library_path()
     * dependencies are found through their RUNPATH, so nothing is needed. */
 
    QCString display = getenv(DISPLAY);
+#ifdef Q_WS_X11
+   // a Wayland session without Xwayland: the name DCOP uses (dcopc.c,
+   // DCOPClient::dcopServerFile) and the kdeinit wrapper (wrapper.c)
+   if (display.isEmpty() && getenv("WAYLAND_DISPLAY") && *getenv("WAYLAND_DISPLAY"))
+     display = "NODISPLAY";
+#endif
    if (display.isEmpty())
    {
      fprintf(stderr, "kdeinit: Aborting. $"DISPLAY" is not set.\n");
@@ -1566,6 +1572,8 @@ static void setupX()
 // Borrowed from kdebase/kaudio/kaudioserver.cpp
 static int initXconnection()
 {
+  if (!getenv(DISPLAY) && getenv("WAYLAND_DISPLAY"))
+    return -1; // a Wayland session without Xwayland
   X11display = XOpenDisplay(NULL);
   if ( X11display != 0 ) {
     XCreateSimpleWindow(X11display, DefaultRootWindow(X11display), 0,0,1,1, \
@@ -1788,7 +1796,7 @@ int main(int argc, char **argv, char **envp)
       setlocale (LC_ALL, "");
       setlocale (LC_NUMERIC, "C");
 #ifdef Q_WS_X11
-      if (XSupportsLocale ())
+      if (X11display && XSupportsLocale ())
       {
          // Similar to QApplication::create_xim()
 	 // but we need to use our own display
