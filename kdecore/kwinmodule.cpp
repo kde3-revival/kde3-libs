@@ -125,8 +125,22 @@ KWinModule::KWinModule( QObject* parent, int what )
     init(what);
 }
 
+// Wayland (KApplication::isWayland()): no X root window to read, the module
+// is empty (d == NULL): no windows, one desktop, the whole screen as work area
+static const QValueList<WId>& kwinmodule_no_windows()
+{
+    static QValueList<WId>* none = NULL;
+    if( none == NULL )
+        none = new QValueList<WId>;
+    return *none;
+}
+
 void KWinModule::init(int what)
 {
+    if ( KApplication::isWayland() ) {
+        d = NULL;
+        return;
+    }
     if (what >= INFO_WINDOWS)
        what = INFO_WINDOWS;
     else
@@ -152,6 +166,8 @@ void KWinModule::init(int what)
 
 KWinModule::~KWinModule()
 {
+    if ( !d )
+        return;
     d->modules.removeRef( this );
     if ( d->modules.isEmpty() ) {
 	delete d;
@@ -161,22 +177,30 @@ KWinModule::~KWinModule()
 
 const QValueList<WId>& KWinModule::windows() const
 {
+    if ( !d )
+        return kwinmodule_no_windows();
     return d->windows;
 }
 
 const QValueList<WId>& KWinModule::stackingOrder() const
 {
+    if ( !d )
+        return kwinmodule_no_windows();
     return d->stackingOrder;
 }
 
 
 bool KWinModule::hasWId(WId w) const
 {
+    if ( !d )
+        return false;
     return d->windows.findIndex( w ) != -1;
 }
 
 const QValueList<WId>& KWinModule::systemTrayWindows() const
 {
+    if ( !d )
+        return kwinmodule_no_windows();
     return d->systemTrayWindows;
 }
 
@@ -350,36 +374,50 @@ void KWinModulePrivate::removeSystemTrayWin(Window w)
 
 int KWinModule::currentDesktop() const
 {
+    if ( !d )
+        return 1;
     return d->currentDesktop();
 }
 
 int KWinModule::numberOfDesktops() const
 {
+    if ( !d )
+        return 1;
     return d->numberOfDesktops();
 }
 
 QSize KWinModule::numberOfViewports(int desktop) const
 {
+    if ( !d )
+        return QSize( 1, 1 );
     return d->numberOfViewports(desktop);
 }
 
 QPoint KWinModule::currentViewport(int desktop) const
 {
+    if ( !d )
+        return QPoint( 1, 1 );
     return d->currentViewport(desktop);
 }
 
 WId KWinModule::activeWindow() const
 {
+    if ( !d )
+        return 0;
     return d->activeWindow();
 }
 
 bool KWinModule::showingDesktop() const
 {
+    if ( !d )
+        return false;
     return d->showingDesktop();
 }
 
 QRect KWinModule::workArea( int desktop ) const
 {
+    if ( !d )
+        return QApplication::desktop()->geometry();
     int desk  = (desktop > 0 && desktop <= (int) d->numberOfDesktops() ) ? desktop : currentDesktop();
     if ( desk <= 0 )
 	return QApplication::desktop()->geometry();
@@ -391,6 +429,8 @@ QRect KWinModule::workArea( int desktop ) const
 
 QRect KWinModule::workArea( const QValueList<WId>& exclude, int desktop ) const
 {
+    if ( !d )
+        return QApplication::desktop()->geometry();
     QRect all = QApplication::desktop()->geometry();
     QRect a = all;
 
@@ -443,13 +483,15 @@ QRect KWinModule::workArea( const QValueList<WId>& exclude, int desktop ) const
 
 void KWinModule::connectNotify( const char* signal )
 {
-    if( !d->strutSignalConnected && qstrcmp( signal, SIGNAL(strutChanged())) == 0 )
+    if( d && !d->strutSignalConnected && qstrcmp( signal, SIGNAL(strutChanged())) == 0 )
         d->strutSignalConnected = true;
     QObject::connectNotify( signal );
 }
 
 QString KWinModule::desktopName( int desktop ) const
 {
+    if ( !d )
+        return i18n("Desktop %1").arg( desktop );
     const char* name = d->desktopName( (desktop > 0 && desktop <= (int) d->numberOfDesktops() ) ? desktop : currentDesktop() );
     if ( name && name[0] )
 	return QString::fromUtf8( name );
@@ -458,6 +500,8 @@ QString KWinModule::desktopName( int desktop ) const
 
 void KWinModule::setDesktopName( int desktop, const QString& name )
 {
+    if ( !d )
+        return;
     if (desktop <= 0 || desktop > (int) d->numberOfDesktops() )
 	desktop = currentDesktop();
     d->setDesktopName( desktop, name.utf8().data() );

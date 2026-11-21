@@ -47,7 +47,7 @@ KRootProp::~KRootProp()
 
 void KRootProp::sync()
 {
-  if ( !dirty )
+  if ( !dirty || KApplication::isWayland() ) // Wayland: no root window
       return;
 
   QString propString;
@@ -86,7 +86,7 @@ void KRootProp::setProp( const QString& rProp )
     sync();
 
   property_ = rProp;
-  if( rProp.isEmpty() )
+  if( rProp.isEmpty() || KApplication::isWayland() )
     return;
 
   atom = XInternAtom( qt_xdisplay(), rProp.utf8(), False);

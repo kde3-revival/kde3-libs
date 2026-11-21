@@ -549,7 +549,7 @@ void KStartupInfo::setNewStartupId( QWidget* window, const QCString& startup_id 
     kapp->setStartupId( startup_id );
     if( window != NULL )
         {
-        if( !startup_id.isEmpty() && startup_id != "0" )
+        if( !startup_id.isEmpty() && startup_id != "0" && !KApplication::isWayland())
             {
             NETRootInfo i( qt_xdisplay(), NET::Supported );
             if( i.isSupported( NET::WM2StartupId ))
@@ -761,6 +761,8 @@ static QCString read_startup_id_property( WId w_P )
 QCString KStartupInfo::windowStartupId( WId w_P )
     {
 #ifdef Q_WS_X11
+    if( KApplication::isWayland()) // no X window properties
+        return QCString();
     if( net_startup_atom == None )
         net_startup_atom = XInternAtom( qt_xdisplay(), NET_STARTUP_WINDOW, False );
     if( utf8_string_atom == None )
@@ -783,6 +785,8 @@ QCString KStartupInfo::windowStartupId( WId w_P )
 void KStartupInfo::setWindowStartupId( WId w_P, const QCString& id_P )
     {
 #ifdef Q_WS_X11
+    if( KApplication::isWayland()) // no X window properties
+        return;
     if( id_P.isNull())
         return;
     if( net_startup_atom == None )
@@ -797,6 +801,8 @@ void KStartupInfo::setWindowStartupId( WId w_P, const QCString& id_P )
 QCString KStartupInfo::get_window_hostname( WId w_P )
     {
 #ifdef Q_WS_X11
+    if( KApplication::isWayland())
+        return QCString();
     XTextProperty tp;
     char** hh;
     int cnt;

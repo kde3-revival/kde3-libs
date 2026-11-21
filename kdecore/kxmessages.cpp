@@ -40,7 +40,7 @@ const long BROADCAST_MASK = PropertyChangeMask;
 KXMessages::KXMessages( const char* accept_broadcast_P, QWidget* parent_P )
     : QWidget( parent_P )
     {
-    if( accept_broadcast_P != NULL )
+    if( accept_broadcast_P != NULL && !KApplication::isWayland())
         {
         ( void ) kapp->desktop(); //trigger desktop widget creation to select root window events
         kapp->installX11EventFilter( this ); // i.e. PropertyChangeMask
@@ -57,7 +57,7 @@ KXMessages::KXMessages( const char* accept_broadcast_P, QWidget* parent_P )
 KXMessages::KXMessages( const char* accept_broadcast_P, QWidget* parent_P, bool obsolete_P )
     : QWidget( parent_P )
     {
-    if( accept_broadcast_P != NULL )
+    if( accept_broadcast_P != NULL && !KApplication::isWayland())
         {
         ( void ) kapp->desktop(); //trigger desktop widget creation to select root window events
         kapp->installX11EventFilter( this ); // i.e. PropertyChangeMask
@@ -86,6 +86,8 @@ void KXMessages::broadcastMessage( const char* msg_type_P, const QString& messag
 void KXMessages::broadcastMessage( const char* msg_type_P, const QString& message_P,
     int screen_P, bool obsolete_P )
     {
+    if( KApplication::isWayland()) // no X root window to broadcast on
+        return;
     Atom a2 = XInternAtom( qt_xdisplay(), msg_type_P, false );
     Atom a1 = obsolete_P ? a2 : XInternAtom( qt_xdisplay(), QCString( msg_type_P ) + "_BEGIN", false );
     Window root = screen_P == -1 ? qt_xrootwin() : qt_xrootwin( screen_P );
@@ -101,6 +103,8 @@ void KXMessages::sendMessage( WId w_P, const char* msg_type_P, const QString& me
 void KXMessages::sendMessage( WId w_P, const char* msg_type_P, const QString& message_P,
     bool obsolete_P )
     {
+    if( KApplication::isWayland()) // no X windows
+        return;
     Atom a2 = XInternAtom( qt_xdisplay(), msg_type_P, false );
     Atom a1 = obsolete_P ? a2 : XInternAtom( qt_xdisplay(), QCString( msg_type_P ) + "_BEGIN", false );
     send_message_internal( w_P, message_P, 0, qt_xdisplay(), a1, a2, handle->winId());

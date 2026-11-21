@@ -51,6 +51,20 @@ DEALINGS IN THE SOFTWARE.
 #include <kxerrorhandler.h>
 #include <X11/Xatom.h>
 
+// Wayland (KApplication::isWayland()): there is no X display; owners and
+// watchers exist but claim nothing and see no owner
+static int kde_selection_screen( int screen_P )
+    {
+    if( screen_P >= 0 )
+        return screen_P;
+    return qt_xdisplay() != NULL ? DefaultScreen( qt_xdisplay()) : 0;
+    }
+
+static Atom kde_selection_atom( const char* selection_P )
+    {
+    return qt_xdisplay() != NULL ? XInternAtom( qt_xdisplay(), selection_P, False ) : None;
+    }
+
 class KSelectionOwnerPrivate
     : public QWidget
     {
@@ -76,7 +90,7 @@ bool KSelectionOwnerPrivate::x11Event( XEvent* ev_P )
 KSelectionOwner::KSelectionOwner( Atom selection_P, int screen_P, QObject* parent_P )
     :   QObject( parent_P ),
         selection( selection_P ),
-        screen( screen_P >= 0 ? screen_P : DefaultScreen( qt_xdisplay())),
+        screen( kde_selection_screen( screen_P )),
         window( None ),
         timestamp( CurrentTime ),
         extra1( 0 ), extra2( 0 ),
@@ -86,8 +100,8 @@ KSelectionOwner::KSelectionOwner( Atom selection_P, int screen_P, QObject* paren
     
 KSelectionOwner::KSelectionOwner( const char* selection_P, int screen_P, QObject* parent_P )
     :   QObject( parent_P ),
-        selection( XInternAtom( qt_xdisplay(), selection_P, False )),
-        screen( screen_P >= 0 ? screen_P : DefaultScreen( qt_xdisplay())),
+        selection( kde_selection_atom( selection_P )),
+        screen( kde_selection_screen( screen_P )),
         window( None ),
         timestamp( CurrentTime ),
         extra1( 0 ), extra2( 0 ),
@@ -103,6 +117,8 @@ KSelectionOwner::~KSelectionOwner()
         
 bool KSelectionOwner::claim( bool force_P, bool force_kill_P )
     {
+    if( KApplication::isWayland())
+        return false;
     if( manager_atom == None )
         getAtoms();
     if( timestamp != CurrentTime )
@@ -393,7 +409,7 @@ bool KSelectionWatcherPrivate::x11Event( XEvent* ev_P )
 KSelectionWatcher::KSelectionWatcher( Atom selection_P, int screen_P, QObject* parent_P )
     :   QObject( parent_P ),
         selection( selection_P ),
-        screen( screen_P >= 0 ? screen_P : DefaultScreen( qt_xdisplay())),
+        screen( kde_selection_screen( screen_P )),
         selection_owner( None ),
         d( new KSelectionWatcherPrivate( this ))
     {
@@ -402,8 +418,8 @@ KSelectionWatcher::KSelectionWatcher( Atom selection_P, int screen_P, QObject* p
     
 KSelectionWatcher::KSelectionWatcher( const char* selection_P, int screen_P, QObject* parent_P )
     :   QObject( parent_P ),
-        selection( XInternAtom( qt_xdisplay(), selection_P, False )),
-        screen( screen_P >= 0 ? screen_P : DefaultScreen( qt_xdisplay())),
+        selection( kde_selection_atom( selection_P )),
+        screen( kde_selection_screen( screen_P )),
         selection_owner( None ),
         d( new KSelectionWatcherPrivate( this ))
     {
@@ -417,6 +433,8 @@ KSelectionWatcher::~KSelectionWatcher()
     
 void KSelectionWatcher::init()
     {
+    if( KApplication::isWayland())
+        return;
     if( manager_atom == None )
         {
         Display* const dpy = qt_xdisplay();
@@ -431,6 +449,8 @@ void KSelectionWatcher::init()
 
 Window KSelectionWatcher::owner()
     {
+    if( KApplication::isWayland())
+        return None;
     Display* const dpy = qt_xdisplay();
     KXErrorHandler handler;
     Window current_owner = XGetSelectionOwner( dpy, selection );

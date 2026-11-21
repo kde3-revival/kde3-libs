@@ -157,6 +157,10 @@ bool KGlobalAccelPrivate::disconnectKey( const KKeyServer::Key& key )
 
 bool KGlobalAccelPrivate::grabKey( const KKeyServer::Key& key, bool bGrab, KAccelAction* pAction )
 {
+	// Wayland: no X root window to grab keys on (a later replacement: the
+	// GlobalShortcuts portal); the actions exist, the keys are not grabbed
+	if( KApplication::isWayland() )
+		return false;
 	if( !key.code() ) {
 		kdWarning(125) << "KGlobalAccelPrivate::grabKey( " << key.key().toStringInternal() << ", " << bGrab << ", \"" << (pAction ? pAction->name().latin1() : "(null)") << "\" ): Tried to grab key with null code." << endl;
 		return false;

@@ -38,7 +38,7 @@ KXErrorHandler::KXErrorHandler( Display* dpy )
     :   user_handler1( NULL ),
         user_handler2( NULL ),
         old_handler( XSetErrorHandler( handler_wrapper )),
-        first_request( XNextRequest( dpy )),
+        first_request( dpy != NULL ? XNextRequest( dpy ) : 0 ), // NULL: Wayland
         display( dpy ),
         was_error( false )
     {
@@ -49,7 +49,7 @@ KXErrorHandler::KXErrorHandler( bool (*handler)( int request, int error_code, un
     :   user_handler1( handler ),
         user_handler2( NULL ),
         old_handler( XSetErrorHandler( handler_wrapper )),
-        first_request( XNextRequest( dpy )),
+        first_request( dpy != NULL ? XNextRequest( dpy ) : 0 ), // NULL: Wayland
         display( dpy ),
         was_error( false )
     {
@@ -60,7 +60,7 @@ KXErrorHandler::KXErrorHandler( int (*handler)( Display*, XErrorEvent* ), Displa
     :   user_handler1( NULL ),
         user_handler2( handler ),
         old_handler( XSetErrorHandler( handler_wrapper )),
-        first_request( XNextRequest( dpy )),
+        first_request( dpy != NULL ? XNextRequest( dpy ) : 0 ), // NULL: Wayland
         display( dpy ),
         was_error( false )
     {
@@ -86,7 +86,7 @@ void KXErrorHandler::addHandler()
 
 bool KXErrorHandler::error( bool sync ) const
     {
-    if( sync )
+    if( sync && display != NULL )
         XSync( display, False );
     return was_error;
     }

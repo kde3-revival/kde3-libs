@@ -28,6 +28,7 @@
 #include "config.h"
 
 #include <qwindowdefs.h>
+#include <kapplication.h>
 
 #if defined Q_WS_X11
 #include <X11/X.h> 
@@ -59,6 +60,8 @@ static long getSimpleProperty(Window w, Atom a)
 void KIPC::sendMessage(Message msg, WId w, int data)
 {
 #if defined Q_WS_X11
+    if (KApplication::isWayland())
+        return; // KIPC is X client messages (later: a DCOP broadcast)
     static Atom a = 0;
     if (a == 0)
 	a = XInternAtom(qt_xdisplay(), "KIPC_COMM_ATOM", False);
@@ -88,6 +91,8 @@ void KIPC::sendMessage(Message msg, WId w, int data)
 void KIPC::sendMessageAll(Message msg, int data)
 {
 #if defined Q_WS_X11
+    if (KApplication::isWayland())
+        return;
     unsigned int i, nrootwins;
     Window dw1, dw2, *rootwins = 0;
     Display *dpy = qt_xdisplay();
