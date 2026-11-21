@@ -175,6 +175,10 @@ kde3_add_library(kdecore SHARED
     ${_kdecore_idn}
 )
 
+if(HAVE_XKBCOMMON)
+  target_link_libraries(kdecore PRIVATE PkgConfig::XKBCOMMON)
+endif()
+
 if(HAVE_LIBRSVG)
   target_sources(kdecore PRIVATE ksvgiconrender.cpp)
   target_link_libraries(kdecore PRIVATE PkgConfig::LIBRSVG)

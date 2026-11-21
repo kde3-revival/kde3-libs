@@ -442,6 +442,23 @@ namespace KKeyServer
 
 	/**
 	 * @internal
+	 * XKeysymToKeycode() on the X display. When Qt runs on Wayland
+	 * (KApplication::isWayland()) the same lookup in the default xkbcommon
+	 * keymap ($XKB_DEFAULT_LAYOUT etc., otherwise the system default); 0
+	 * if the keysym is not on the keyboard.
+	 */
+	KDECORE_EXPORT uchar keySymXToCodeX( uint symX );
+
+	/**
+	 * @internal
+	 * XKeycodeToKeysym() on the X display (index 0: no modifier, 1: Shift,
+	 * 2 and 3: the second group); on Wayland from the default xkbcommon
+	 * keymap, like keySymXToCodeX().
+	 */
+	KDECORE_EXPORT uint codeXToSymX( uchar codeX, int index );
+
+	/**
+	 * @internal
 	 */
 	KDECORE_EXPORT QString modToStringInternal( uint mod );
 

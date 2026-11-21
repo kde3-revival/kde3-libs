@@ -230,6 +230,8 @@
 
 /* Define if you have libsecret (the Secret Service backend of kwalletd) */
 #cmakedefine HAVE_LIBSECRET 1
+/* Define if you have xkbcommon (KKeyServer on Wayland) */
+#cmakedefine HAVE_XKBCOMMON 1
 /* Defines if your system has the libart library */
 #cmakedefine HAVE_LIBART 1
 /* Define if SVG icons are rendered with librsvg */

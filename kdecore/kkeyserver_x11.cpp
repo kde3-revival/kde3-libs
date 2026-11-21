@@ -31,6 +31,7 @@
 #include "kkeynative.h"
 #include "kshortcut.h"
 
+#include <kapplication.h>
 #include <kconfig.h>
 #include <kdebug.h>
 #include <kglobal.h>
@@ -43,6 +44,9 @@
 # include <X11/Xlib.h>
 # include <X11/Xutil.h>
 # include <X11/keysymdef.h>
+# ifdef HAVE_XKBCOMMON
+#  include <xkbcommon/xkbcommon.h>
+# endif
 # define X11_ONLY(arg) arg, //allows to omit an argument
 #else
 # include <kckey.h>
@@ -326,8 +330,87 @@ static bool g_bMacLabels;
 #ifdef Q_WS_X11
 static uint g_modXNumLock, g_modXScrollLock, g_modXModeSwitch; 
 
+#ifdef HAVE_XKBCOMMON
+// Wayland: there is no X keyboard mapping to ask; the compositor's keymap
+// lives inside Qt, so this is the default keymap of xkbcommon (the names
+// from $XKB_DEFAULT_RULES/MODEL/LAYOUT/VARIANT/OPTIONS or the system
+// default), compiled once. X keycodes = xkb keycodes (evdev + 8).
+static struct xkb_keymap* wlKeymap()
+{
+	static struct xkb_keymap* keymap = NULL;
+	static bool tried = false;
+	if( !tried ) {
+		tried = true;
+		struct xkb_context* ctx = xkb_context_new( XKB_CONTEXT_NO_FLAGS );
+		if( ctx != NULL ) {
+			keymap = xkb_keymap_new_from_names( ctx, NULL, XKB_KEYMAP_COMPILE_NO_FLAGS );
+			xkb_context_unref( ctx ); // the keymap keeps a reference
+		}
+		if( keymap == NULL )
+			kdWarning(125) << "KKeyServer: no xkbcommon keymap, keyboard shortcuts may be incomplete" << endl;
+	}
+	return keymap;
+}
+
+// the keysym of a key at (group, level); NoSymbol if there is none
+static uint wlKeySym( struct xkb_keymap* keymap, xkb_keycode_t code, xkb_layout_index_t group, xkb_level_index_t level )
+{
+	if( group >= xkb_keymap_num_layouts_for_key( keymap, code )
+	    || level >= xkb_keymap_num_levels_for_key( keymap, code, group ))
+		return NoSymbol;
+	const xkb_keysym_t* syms;
+	if( xkb_keymap_key_get_syms_by_level( keymap, code, group, level, &syms ) != 1 )
+		return NoSymbol;
+	return syms[ 0 ];
+}
+#endif
+
+uchar keySymXToCodeX( uint symX )
+{
+	if( !KApplication::isWayland())
+		return XKeysymToKeycode( qt_xdisplay(), symX );
+#ifdef HAVE_XKBCOMMON
+	struct xkb_keymap* keymap = wlKeymap();
+	if( keymap == NULL || symX == NoSymbol )
+		return 0;
+	// like Xlib: the lowest keycode, first group, levels in order
+	xkb_keycode_t max = QMIN( xkb_keymap_max_keycode( keymap ), (xkb_keycode_t) 255 );
+	for( xkb_layout_index_t group = 0; group < xkb_keymap_num_layouts( keymap ); group++ )
+		for( xkb_level_index_t level = 0; level < 4; level++ )
+			for( xkb_keycode_t code = xkb_keymap_min_keycode( keymap ); code <= max; code++ )
+				if( wlKeySym( keymap, code, group, level ) == symX )
+					return code;
+#endif
+	return 0;
+}
+
+uint codeXToSymX( uchar codeX, int index )
+{
+	if( !KApplication::isWayland())
+		return XKeycodeToKeysym( qt_xdisplay(), codeX, index );
+#ifdef HAVE_XKBCOMMON
+	struct xkb_keymap* keymap = wlKeymap();
+	if( keymap == NULL || index < 0 || index > 3 )
+		return NoSymbol;
+	return wlKeySym( keymap, codeX, index / 2, index % 2 );
+#else
+	return NoSymbol;
+#endif
+}
+
 bool initializeMods()
 {
+	if( KApplication::isWayland()) {
+		// no X modifier map: the usual one (Num Lock = Mod2, Win = Mod4,
+		// Mode_switch = Mod5, no Scroll Lock modifier)
+		g_modXNumLock = Mod2Mask;
+		g_rgModInfo[3].modX = Mod4Mask;
+		g_modXScrollLock = 0;
+		g_modXModeSwitch = Mod5Mask;
+		g_bInitializedMods = true;
+		return true;
+	}
+
 	XModifierKeymap* xmk = XGetModifierMapping( qt_xdisplay() );
 
 	g_rgModInfo[3].modX = g_modXNumLock = g_modXScrollLock = g_modXModeSwitch = 0; 
@@ -372,7 +455,7 @@ bool initializeMods()
 static void initializeVariations()
 {
 	for( int i = 0; g_rgSymVariation[i].sym != 0; i++ )
-		g_rgSymVariation[i].bActive = (XKeysymToKeycode( qt_xdisplay(), g_rgSymVariation[i].symVariation ) != 0);
+		g_rgSymVariation[i].bActive = (keySymXToCodeX( g_rgSymVariation[i].symVariation ) != 0);
 	g_bInitializedVariations = true;
 }
 #endif //Q_WS_X11
@@ -546,18 +629,18 @@ uint Sym::getModsRequired() const
 			return KKey::SHIFT;
 	}
 
-	uchar code = XKeysymToKeycode( qt_xdisplay(), m_sym );
+	uchar code = keySymXToCodeX( m_sym );
 	if( code ) {
 		// need to check index 0 before the others, so that a null-mod
 		//  can take precedence over the others, in case the modified
 		//  key produces the same symbol.
-		if( m_sym == XKeycodeToKeysym( qt_xdisplay(), code, 0 ) )
+		if( m_sym == codeXToSymX( code, 0 ) )
 			;
-		else if( m_sym == XKeycodeToKeysym( qt_xdisplay(), code, 1 ) )
+		else if( m_sym == codeXToSymX( code, 1 ) )
 			mod = KKey::SHIFT;
-		else if( m_sym == XKeycodeToKeysym( qt_xdisplay(), code, 2 ) )
+		else if( m_sym == codeXToSymX( code, 2 ) )
 			mod = KKeyServer::MODE_SWITCH;
-		else if( m_sym == XKeycodeToKeysym( qt_xdisplay(), code, 3 ) )
+		else if( m_sym == codeXToSymX( code, 3 ) )
 			mod = KKey::SHIFT | KKeyServer::MODE_SWITCH;
 	}
 #endif
@@ -758,6 +841,23 @@ bool modXToMod( uint modX, uint& mod )
 
 bool codeXToSym( uchar codeX, uint modX, uint& sym )
 {
+	if( KApplication::isWayland()) {
+#ifdef HAVE_XKBCOMMON
+		// the core modifiers have the same indices in xkbcommon
+		struct xkb_keymap* keymap = wlKeymap();
+		struct xkb_state* state = keymap ? xkb_state_new( keymap ) : NULL;
+		if( state == NULL ) {
+			sym = NoSymbol;
+			return true;
+		}
+		xkb_state_update_mask( state, modX & 0xff, 0, 0, 0, 0, 0 );
+		sym = xkb_state_key_get_one_sym( state, codeX );
+		xkb_state_unref( state );
+#else
+		sym = NoSymbol;
+#endif
+		return true;
+	}
 	KeySym keySym;
 	XKeyPressedEvent event;
 
@@ -857,7 +957,7 @@ uint stringUserToMod( const QString& mod )
 
 	if( keySymX != 0 ) {
 		// Get X keyboard code
-		keyCodeX = XKeysymToKeycode( qt_xdisplay(), keySymX );
+		keyCodeX = keySymXToCodeX( keySymX );
 		// Add ModeSwitch modifier bit, if necessary
 		keySymXMods( keySymX, 0, &keyModX );
 
@@ -886,8 +986,8 @@ uint stringUserToMod( const QString& mod )
 	//  keycode 111 & 92:  Print Sys_Req -> Sys_Req = Alt+Print
 	//  keycode 110 & 114: Pause Break   -> Break = Ctrl+Pause
 	if( (keyCodeX == 92 || keyCodeX == 111) &&
-	    XKeycodeToKeysym( qt_xdisplay(), 92, 0 ) == XK_Print &&
-	    XKeycodeToKeysym( qt_xdisplay(), 111, 0 ) == XK_Print )
+	    codeXToSymX( 92, 0 ) == XK_Print &&
+	    codeXToSymX( 111, 0 ) == XK_Print )
 	{
 		// If Alt is pressed, then we need keycode 92, keysym XK_Sys_Req
 		if( keyModX & keyModXAlt() ) {
@@ -901,8 +1001,8 @@ uint stringUserToMod( const QString& mod )
 		}
 	}
 	else if( (keyCodeX == 110 || keyCodeX == 114) &&
-	    XKeycodeToKeysym( qt_xdisplay(), 110, 0 ) == XK_Pause &&
-	    XKeycodeToKeysym( qt_xdisplay(), 114, 0 ) == XK_Pause )
+	    codeXToSymX( 110, 0 ) == XK_Pause &&
+	    codeXToSymX( 114, 0 ) == XK_Pause )
 	{
 		if( keyModX & keyModXCtrl() ) {
 			keyCodeX = 114;

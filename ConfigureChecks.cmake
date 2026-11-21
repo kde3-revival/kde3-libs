@@ -353,6 +353,16 @@ if(KDE3_WITH_LIBSECRET)
   endif()
 endif()
 
+# xkbcommon (KKeyServer: the keyboard map when Qt runs on Wayland, where
+# there is no X display to ask)
+option(KDE3_WITH_XKBCOMMON "Keyboard shortcuts on Wayland: keymap from xkbcommon" ON)
+if(KDE3_WITH_XKBCOMMON)
+  pkg_check_modules(XKBCOMMON IMPORTED_TARGET xkbcommon)
+  if(XKBCOMMON_FOUND)
+    set(HAVE_XKBCOMMON 1)
+  endif()
+endif()
+
 # libart (svgicons): not ported, libart_lgpl is not available any more
 set(HAVE_LIBART "")
 
