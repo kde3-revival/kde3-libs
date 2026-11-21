@@ -33,6 +33,7 @@
 #include <qstyle.h>
 
 #ifndef NO_KDE2
+#include <kapplication.h>
 #include <kconfig.h>
 #include <kglobal.h>
 #include <klocale.h>
@@ -819,7 +820,7 @@ void KDockWidget::applyToWidget( QWidget* s, const QPoint& p )
 
 #ifndef NO_KDE2
 #ifdef Q_WS_X11
-    if (d->transient && d->_parent)
+    if (d->transient && d->_parent && !KApplication::isWayland())
       XSetTransientForHint( qt_xdisplay(), winId(), d->_parent->winId() );
 
 #ifdef BORDERLESS_WINDOWS

@@ -592,8 +592,10 @@ void KMainWindow::setPlainCaption( const QString &caption )
 {
     QMainWindow::setCaption( caption );
 #if defined Q_WS_X11
-    NETWinInfo info( qt_xdisplay(), winId(), qt_xrootwin(), 0 );
-    info.setName( caption.utf8().data() );
+    if( !KApplication::isWayland()) { // Wayland: the caption is the xdg title
+        NETWinInfo info( qt_xdisplay(), winId(), qt_xrootwin(), 0 );
+        info.setName( caption.utf8().data() );
+    }
 #endif
 }
 

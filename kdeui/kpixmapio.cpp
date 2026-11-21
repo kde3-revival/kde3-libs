@@ -18,6 +18,7 @@
 #include <qcolor.h>
 #include <qglobal.h>
 
+#include <kapplication.h>
 #include <kglobal.h>
 #include <kconfig.h>
 #include <kdebug.h>
@@ -89,6 +90,8 @@ KPixmapIO::KPixmapIO()
     setShmPolicy(ShmDontKeep);
     KConfig *config = KGlobal::config();
     if (!config->readBoolEntry("UseMitShm", true))
+	return;
+    if (KApplication::isWayland()) // no X server to share memory with
 	return;
 
     int ignore;

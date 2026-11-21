@@ -6,9 +6,11 @@
  *   email                : sascha.cunz@tiscali.de
  */
 
+#include <kapplication.h>
 #include <kconfig.h>
 
 #include <qapplication.h>
+#include <qdesktopwidget.h>
 #include <qlabel.h>
 #include <qlayout.h>
 #include <qtimer.h>
@@ -233,6 +235,10 @@ void KPassivePopup::hideEvent( QHideEvent * )
 QRect KPassivePopup::defaultArea() const
 {
 #ifdef Q_WS_X11
+    if( KApplication::isWayland()) { // no work area: the top left corner
+        QRect a = QApplication::desktop()->availableGeometry();
+        return QRect( a.x(), a.y(), 0, 0 );
+    }
     NETRootInfo info( qt_xdisplay(),
                       NET::NumberOfDesktops |
                       NET::CurrentDesktop |
@@ -255,7 +261,7 @@ void KPassivePopup::positionSelf()
     QRect target;
 
 #ifdef Q_WS_X11
-    if ( !window ) {
+    if ( !window || KApplication::isWayland() ) {
         target = defaultArea();
     }
 

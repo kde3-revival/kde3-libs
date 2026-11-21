@@ -124,8 +124,10 @@ void KDialog::setPlainCaption( const QString &caption )
   QDialog::setCaption( caption );
 
 #ifdef Q_WS_X11
-  NETWinInfo info( qt_xdisplay(), winId(), qt_xrootwin(), 0 );
-  info.setName( caption.utf8().data() );
+  if( !KApplication::isWayland()) { // Wayland: the caption is the xdg title
+    NETWinInfo info( qt_xdisplay(), winId(), qt_xrootwin(), 0 );
+    info.setName( caption.utf8().data() );
+  }
 #endif
 }
 

@@ -130,7 +130,8 @@ KMenuBar::KMenuBar(QWidget *parent, const char *name)
   : QMenuBar(parent, name)
 {
 #ifdef Q_WS_X11
-    QXEmbed::initialize();
+    if( !KApplication::isWayland())
+        QXEmbed::initialize();
 #endif
     d = new KMenuBarPrivate;
     connect( &d->selection_timer, SIGNAL( timeout()),
@@ -161,6 +162,10 @@ void KMenuBar::setTopLevelMenuInternal(bool top_level)
 {
   if (d->forcedTopLevel)
     top_level = true;
+#ifdef Q_WS_X11
+  if( KApplication::isWayland()) // no top menu panel (X selection, struts)
+    top_level = false;
+#endif
 
   d->wasTopLevel = top_level;
   if( parentWidget()

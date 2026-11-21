@@ -188,6 +188,14 @@ KStyle::KStyle( KStyleFlags flags, KStyleScrollBarType sbtype )
 	d->scrollablePopupmenus = settings.readBoolEntry("/KStyle/Settings/ScrollablePopupMenus", false);
 	d->menuDropShadow       = settings.readBoolEntry("/KStyle/Settings/MenuDropShadow", false);
 	d->menuHandler = NULL;
+#ifdef Q_WS_X11
+	// no X display (Qt on Wayland): the menu shadows and translucency read
+	// the root window and map X windows, none of which exists
+	if (!qt_xdisplay()) {
+		useMenuTransparency = false;
+		d->menuDropShadow = false;
+	}
+#endif
 
 	if (useMenuTransparency) {
 		QString effectEngine = settings.readEntry("/KStyle/Settings/MenuTransparencyEngine", "Disabled");

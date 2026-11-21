@@ -433,7 +433,7 @@ KMessageBox::questionYesNoListWId(WId parent_id, const QString &text,
     if( options & PlainCaption )
         dialog->setPlainCaption( caption );
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id )
+    if( parent == NULL && parent_id && !KApplication::isWayland())
         XSetTransientForHint( qt_xdisplay(), dialog->winId(), parent_id );
 #endif
 
@@ -484,7 +484,7 @@ KMessageBox::questionYesNoCancelWId(WId parent_id,
     if( options & PlainCaption )
         dialog->setPlainCaption( caption );
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id )
+    if( parent == NULL && parent_id && !KApplication::isWayland())
         XSetTransientForHint( qt_xdisplay(), dialog->winId(), parent_id );
 #endif
 
@@ -566,7 +566,7 @@ KMessageBox::warningYesNoListWId(WId parent_id, const QString &text,
     if( options & PlainCaption )
         dialog->setPlainCaption( caption );
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id )
+    if( parent == NULL && parent_id && !KApplication::isWayland())
         XSetTransientForHint( qt_xdisplay(), dialog->winId(), parent_id );
 #endif
 
@@ -638,7 +638,7 @@ KMessageBox::warningContinueCancelListWId(WId parent_id, const QString &text,
     if( options & PlainCaption )
         dialog->setPlainCaption( caption );
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id )
+    if( parent == NULL && parent_id && !KApplication::isWayland())
         XSetTransientForHint( qt_xdisplay(), dialog->winId(), parent_id );
 #endif
 
@@ -714,7 +714,7 @@ KMessageBox::warningYesNoCancelListWId(WId parent_id, const QString &text,
     if( options & PlainCaption )
         dialog->setPlainCaption( caption );
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id )
+    if( parent == NULL && parent_id && !KApplication::isWayland())
         XSetTransientForHint( qt_xdisplay(), dialog->winId(), parent_id );
 #endif
 
@@ -765,7 +765,7 @@ KMessageBox::errorListWId(WId parent_id,  const QString &text, const QStringList
     if( options & PlainCaption )
         dialog->setPlainCaption( caption );
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id )
+    if( parent == NULL && parent_id && !KApplication::isWayland())
         XSetTransientForHint( qt_xdisplay(), dialog->winId(), parent_id );
 #endif
 
@@ -795,7 +795,7 @@ KMessageBox::detailedErrorWId(WId parent_id,  const QString &text,
     if( options & PlainCaption )
         dialog->setPlainCaption( caption );
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id )
+    if( parent == NULL && parent_id && !KApplication::isWayland())
         XSetTransientForHint( qt_xdisplay(), dialog->winId(), parent_id );
 #endif
 
@@ -842,7 +842,7 @@ KMessageBox::sorryWId(WId parent_id, const QString &text,
     if( options & PlainCaption )
         dialog->setPlainCaption( caption );
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id )
+    if( parent == NULL && parent_id && !KApplication::isWayland())
         XSetTransientForHint( qt_xdisplay(), dialog->winId(), parent_id );
 #endif
 
@@ -872,7 +872,7 @@ KMessageBox::detailedSorryWId(WId parent_id, const QString &text,
     if( options & PlainCaption )
         dialog->setPlainCaption( caption );
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id )
+    if( parent == NULL && parent_id && !KApplication::isWayland())
         XSetTransientForHint( qt_xdisplay(), dialog->winId(), parent_id );
 #endif
 
@@ -918,7 +918,7 @@ KMessageBox::informationListWId(WId parent_id,const QString &text, const QString
     if( options & PlainCaption )
         dialog->setPlainCaption( caption );
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id )
+    if( parent == NULL && parent_id && !KApplication::isWayland())
         XSetTransientForHint( qt_xdisplay(), dialog->winId(), parent_id );
 #endif
 
