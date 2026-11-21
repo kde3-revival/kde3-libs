@@ -81,7 +81,9 @@ KCookieWin::KCookieWin( QWidget *parent, KHttpCookieList cookieList,
     setIcon( SmallIcon("cookie") );
     // all cookies in the list should have the same window at this time, so let's take the first
 # ifdef Q_WS_X11
-    if( cookieList.first()->windowIds().count() > 0 )
+    if( KApplication::isWayland())
+        ; // kded on Wayland: no X windows (and the window ids are not X ones)
+    else if( cookieList.first()->windowIds().count() > 0 )
     {
         XSetTransientForHint( qt_xdisplay(), winId(), cookieList.first()->windowIds().first());
     }

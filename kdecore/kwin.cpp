@@ -372,8 +372,17 @@ KWin::Info KWin::info( WId win )
 {
     Info w;
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+        // no window properties: an unmapped window on all desktops
+        w.win = win;
+        w.state = 0;
+        w.mappingState = NET::Withdrawn;
+        w.windowType = NET::Unknown;
+        w.desktop = NET::OnAllDesktops;
+        w.onAllDesktops = true;
+        w.pid = 0;
         return w;
+    }
     NETWinInfo inf( qt_xdisplay(), win, qt_xrootwin(),
 		    NET::WMState |
 		    NET::WMStrut |
@@ -1101,6 +1110,8 @@ QString KWin::WindowInfo::visibleName() const
 QString KWin::WindowInfo::name() const
 {
 #ifdef Q_WS_X11
+    if( d->info == NULL ) // Wayland
+        return d->name_;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS ] & NET::WMName ) == 0, 176 )
         << "Pass NET::WMName to KWin::windowInfo()" << endl;
     return d->name_;
@@ -1202,6 +1213,8 @@ int KWin::WindowInfo::desktop() const
 QRect KWin::WindowInfo::geometry() const
 {
 #ifdef Q_WS_X11
+    if( d->info == NULL ) // Wayland
+        return d->geometry_;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS ] & NET::WMGeometry ) == 0, 176 )
         << "Pass NET::WMGeometry to KWin::windowInfo()" << endl;
     return d->geometry_;
@@ -1213,6 +1226,8 @@ QRect KWin::WindowInfo::geometry() const
 QRect KWin::WindowInfo::frameGeometry() const
 {
 #ifdef Q_WS_X11
+    if( d->info == NULL ) // Wayland
+        return d->frame_geometry_;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS ] & NET::WMKDEFrameStrut ) == 0, 176 )
         << "Pass NET::WMKDEFrameStrut to KWin::windowInfo()" << endl;
     return d->frame_geometry_;
@@ -1302,6 +1317,8 @@ QCString KWin::WindowInfo::clientMachine() const
 bool KWin::WindowInfo::actionSupported( NET::Action action ) const
 {
 #ifdef Q_WS_X11
+    if( d->info == NULL ) // Wayland
+        return true;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS2 ] & NET::WM2AllowedActions ) == 0, 176 )
         << "Pass NET::WM2AllowedActions to KWin::windowInfo()" << endl;
     if( allowedActionsSupported())

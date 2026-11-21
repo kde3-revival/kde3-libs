@@ -1332,7 +1332,7 @@ QString KFileDialog::getOpenFileNameWId(const QString& startDir,
     QWidget* parent = QWidget::find( parent_id );
     KFileDialog dlg(startDir, filter, parent, "filedialog", true);
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id != 0 )
+    if( parent == NULL && parent_id != 0 && !KApplication::isWayland() )
         XSetTransientForHint( qt_xdisplay(), dlg.winId(), parent_id );
 #else
     // TODO
@@ -1614,7 +1614,7 @@ QString KFileDialog::getSaveFileNameWId(const QString& dir, const QString& filte
     QWidget* parent = QWidget::find( parent_id );
     KFileDialog dlg( specialDir ? dir : QString::null, filter, parent, "filedialog", true);
 #ifdef Q_WS_X11
-    if( parent == NULL && parent_id != 0 )
+    if( parent == NULL && parent_id != 0 && !KApplication::isWayland() )
         XSetTransientForHint(qt_xdisplay(), dlg.winId(), parent_id);
 #else
     // TODO

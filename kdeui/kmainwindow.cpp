@@ -911,6 +911,10 @@ void KMainWindow::saveWindowSize( KConfig * config ) const
   KWin::WindowInfo info = KWin::windowInfo( winId(), NET::WMState );
   w = info.state() & NET::MaxHoriz ? desk.width() + 1 : width();
   h = info.state() & NET::MaxVert ? desk.height() + 1 : height();
+  if( KApplication::isWayland() && isMaximized()) { // no NETWM state there
+    w = desk.width() + 1;
+    h = desk.height() + 1;
+  }
 #else
   if (isMaximized()) {
     w = desk.width() + 1;
@@ -969,6 +973,9 @@ void KMainWindow::restoreWindowSize( KConfig * config )
                 resize( size );
             // QWidget::showMaximized() is both insufficient and broken
             KWin::setState( winId(), state );
+            // Wayland: no NETWM state (and no half maximization): Qt's state
+            if( KApplication::isWayland() && ( state & NET::Max ) == NET::Max )
+                setWindowState( windowState() | WindowMaximized );
 #else
             if (size.width() > desk.width() || size.height() > desk.height())
               setWindowState( WindowMaximized );

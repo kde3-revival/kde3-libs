@@ -156,7 +156,8 @@ KUniqueApplication::start()
         if (regName.isEmpty())
         {
            // Check DISPLAY
-           if (QCString(getenv(DISPLAY)).isEmpty())
+           if (QCString(getenv(DISPLAY)).isEmpty()
+               && QCString(getenv("WAYLAND_DISPLAY")).isEmpty())
            {
               kdError() << "KUniqueApplication: Can't determine DISPLAY. Aborting." << endl;
               result = -1; // Error

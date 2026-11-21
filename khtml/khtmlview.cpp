@@ -1248,7 +1248,8 @@ void KHTMLView::viewportMouseMoveEvent( QMouseEvent * _mouse )
         }
     }
 
-    if ( ( mailtoCursor || newWindowCursor ) && isVisible() && hasFocus() ) {
+    // the icon next to the cursor is an X window (save-under, raised)
+    if ( ( mailtoCursor || newWindowCursor ) && isVisible() && hasFocus() && !KApplication::isWayland() ) {
 #ifdef Q_WS_X11
         QPixmap icon_pixmap = KGlobal::iconLoader()->loadIcon( mailtoCursor ? "mail_generic" : "window_new", KIcon::Small, 0, KIcon::DefaultState, 0, true );
 

@@ -47,7 +47,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 static QCString kwinName() {
     QCString appname;
-    int screen_number = DefaultScreen(qt_xdisplay());
+    int screen_number = qt_xdisplay() ? DefaultScreen(qt_xdisplay()) : 0;
     if (screen_number == 0)
         appname = "kwin";
     else

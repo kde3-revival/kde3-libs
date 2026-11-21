@@ -289,6 +289,8 @@ QImage KPixmapIO::getImage(const QPixmap *src, int sx, int sy, int sw, int sh)
 
 void KPixmapIO::preAllocShm(int size)
 {
+    if (KApplication::isWayland()) // no MIT-SHM (the constructor left it off)
+        return;
     destroyXImage();
     createShmSegment(size);
 }

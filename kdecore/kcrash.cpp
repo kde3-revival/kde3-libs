@@ -167,12 +167,15 @@ KCrash::defaultCrashHandler (int sig)
           argv[i++] = "drkonqi";
 
 #if defined Q_WS_X11
-          // start up on the correct display
-          argv[i++] = "-display";
-          if ( qt_xdisplay() )
+          // start up on the correct display (none: Qt on Wayland, drkonqi
+          // inherits QT3_PLATFORM and WAYLAND_DISPLAY)
+          if ( qt_xdisplay() ) {
+            argv[i++] = "-display";
             argv[i++] = XDisplayString(qt_xdisplay());
-          else
+          } else if ( getenv("DISPLAY") ) {
+            argv[i++] = "-display";
             argv[i++] = getenv("DISPLAY");
+          }
 #elif defined(Q_WS_QWS)
           // start up on the correct display
           argv[i++] = "-display";
@@ -406,7 +409,9 @@ static char *getDisplay()
 #endif
    if (!display || !*display)
    {
-      display = ":0";
+      /* a Wayland session without Xwayland: the name kdeinit uses */
+      const char *wl = getenv("WAYLAND_DISPLAY");
+      display = (wl && *wl) ? "NODISPLAY" : ":0";
    }
    result = (char*)malloc(strlen(display)+1);
    if (result == NULL)

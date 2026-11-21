@@ -452,8 +452,8 @@ namespace KKeyServer
 	/**
 	 * @internal
 	 * XKeycodeToKeysym() on the X display (index 0: no modifier, 1: Shift,
-	 * 2 and 3: the second group); on Wayland from the default xkbcommon
-	 * keymap, like keySymXToCodeX().
+	 * 2 and 3: the second group, 4 and 5: levels 3 and 4); on Wayland from
+	 * the default xkbcommon keymap, like keySymXToCodeX().
 	 */
 	KDECORE_EXPORT uint codeXToSymX( uchar codeX, int index );
 

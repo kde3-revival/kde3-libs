@@ -387,7 +387,8 @@ KPasswdServer::processRequest()
                 dlg.setKeepPassword( true );
 
 #ifdef Q_WS_X11
-            XSetTransientForHint( qt_xdisplay(), dlg.winId(), request->windowId);
+            if (!KApplication::isWayland()) // kded on Wayland: no X windows
+                XSetTransientForHint( qt_xdisplay(), dlg.winId(), request->windowId);
 #endif
 
             dlgResult = dlg.exec();

@@ -243,6 +243,8 @@ void KSystemTray::activateOrHide()
     KWin::WindowInfo info1 = KWin::windowInfo( pw->winId(), NET::XAWMState | NET::WMState );
     // mapped = visible (but possibly obscured)
     bool mapped = (info1.mappingState() == NET::Visible) && !info1.isMinimized();
+    if( KApplication::isWayland()) // no window properties: Qt's own state
+        mapped = pw->isVisible() && !pw->isMinimized();
 //    - not mapped -> show, raise, focus
 //    - mapped
 //        - obscured -> raise, focus
@@ -291,7 +293,8 @@ void KSystemTray::minimizeRestore( bool restore )
 	    KWin::setOnAllDesktops( pw->winId(), true );
 	else
 	    KWin::setCurrentDesktop( info.desktop() );
-        pw->move( info.geometry().topLeft() ); // avoid placement policies
+        if( !KApplication::isWayland()) // Wayland: the position is unknown
+            pw->move( info.geometry().topLeft() ); // avoid placement policies
         pw->show();
         pw->raise();
 	KWin::activateWindow( pw->winId() );

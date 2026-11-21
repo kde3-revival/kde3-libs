@@ -50,6 +50,7 @@
 #include <qptrlist.h>
 #include <qptrdict.h>
 #include <qguardedptr.h>
+#include <kapplication.h>
 #include <qwhatsthis.h>
 #include <qfocusdata.h>
 
@@ -569,6 +570,9 @@ void QXEmbed::initialize()
 {
     static bool is_initialized = false;
     if ( is_initialized )
+        return;
+    // Qt on Wayland: no X display, no XEMBED (embedding does not exist there)
+    if ( KApplication::isWayland() )
         return;
 
     // L0710: Atom used by the XEMBED protocol.

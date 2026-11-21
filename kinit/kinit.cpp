@@ -1572,7 +1572,8 @@ static void setupX()
 // Borrowed from kdebase/kaudio/kaudioserver.cpp
 static int initXconnection()
 {
-  if (!getenv(DISPLAY) && getenv("WAYLAND_DISPLAY"))
+  const char *wl = getenv("WAYLAND_DISPLAY");
+  if (!getenv(DISPLAY) && wl && *wl)
     return -1; // a Wayland session without Xwayland
   X11display = XOpenDisplay(NULL);
   if ( X11display != 0 ) {

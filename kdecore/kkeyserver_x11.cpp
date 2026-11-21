@@ -365,6 +365,14 @@ static uint wlKeySym( struct xkb_keymap* keymap, xkb_keycode_t code, xkb_layout_
 }
 #endif
 
+#ifdef HAVE_XKBCOMMON
+// The keysym columns of the X core keyboard mapping (XKeycodeToKeysym
+// index) as xkb (group, level): Xlib's order for XKB keymaps
+static const struct { int group, level; } wl_columns[] = {
+	{ 0, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 }, { 0, 2 }, { 0, 3 } };
+static const int wl_column_count = sizeof( wl_columns ) / sizeof( wl_columns[0] );
+#endif
+
 uchar keySymXToCodeX( uint symX )
 {
 	if( !KApplication::isWayland())
@@ -373,13 +381,12 @@ uchar keySymXToCodeX( uint symX )
 	struct xkb_keymap* keymap = wlKeymap();
 	if( keymap == NULL || symX == NoSymbol )
 		return 0;
-	// like Xlib: the lowest keycode, first group, levels in order
+	// like Xlib: the lowest keycode, column by column
 	xkb_keycode_t max = QMIN( xkb_keymap_max_keycode( keymap ), (xkb_keycode_t) 255 );
-	for( xkb_layout_index_t group = 0; group < xkb_keymap_num_layouts( keymap ); group++ )
-		for( xkb_level_index_t level = 0; level < 4; level++ )
-			for( xkb_keycode_t code = xkb_keymap_min_keycode( keymap ); code <= max; code++ )
-				if( wlKeySym( keymap, code, group, level ) == symX )
-					return code;
+	for( int col = 0; col < wl_column_count; col++ )
+		for( xkb_keycode_t code = xkb_keymap_min_keycode( keymap ); code <= max; code++ )
+			if( wlKeySym( keymap, code, wl_columns[col].group, wl_columns[col].level ) == symX )
+				return code;
 #endif
 	return 0;
 }
@@ -390,9 +397,9 @@ uint codeXToSymX( uchar codeX, int index )
 		return XKeycodeToKeysym( qt_xdisplay(), codeX, index );
 #ifdef HAVE_XKBCOMMON
 	struct xkb_keymap* keymap = wlKeymap();
-	if( keymap == NULL || index < 0 || index > 3 )
+	if( keymap == NULL || index < 0 || index >= wl_column_count )
 		return NoSymbol;
-	return wlKeySym( keymap, codeX, index / 2, index % 2 );
+	return wlKeySym( keymap, codeX, wl_columns[index].group, wl_columns[index].level );
 #else
 	return NoSymbol;
 #endif
