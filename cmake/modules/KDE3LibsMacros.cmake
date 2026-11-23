@@ -295,6 +295,48 @@ function(kde3_use_dcopidlng)
   endforeach()
 endfunction()
 
+# With the Makefile generators a custom command whose outputs are sources
+# of several targets in a directory runs once in each of them, in a
+# parallel build at the same time (CMake documents this, and to drive such
+# a command with one custom target): the runs raced, e.g. three dcopidl
+# runs on one .kidl ("file RENAME failed").
+#
+# _kde3_generated_by_one_target(<target> <key> <outputs>...): <target>
+# uses the generated file <key> made with <outputs>.  From its second user
+# in a directory on, a custom target makes the outputs and every user
+# depends on it; the users do not depend on each other, so no new cycles.
+# A file with one user is left alone (install rules of generated headers
+# need its command attached to one target), and so is every file with the
+# other generators (Ninja merges the commands).  The variable
+# _KDE3_GENERATOR_TARGET is set to the custom target, empty if none.
+# (kweather's CMakeLists tests whether this function exists.)
+function(_kde3_generated_by_one_target target key)
+  set(_KDE3_GENERATOR_TARGET "" PARENT_SCOPE)
+  if(NOT CMAKE_GENERATOR MATCHES "Makefiles")
+    return()
+  endif()
+  get_property(_users DIRECTORY PROPERTY "_KDE3_USERS_${key}")
+  string(MD5 _hash "${CMAKE_CURRENT_BINARY_DIR}/${key}")
+  string(SUBSTRING "${_hash}" 0 16 _hash)
+  set(_gen "kde3_generate_${_hash}")
+  if(NOT target IN_LIST _users)
+    list(APPEND _users ${target})
+    set_property(DIRECTORY PROPERTY "_KDE3_USERS_${key}" "${_users}")
+    list(LENGTH _users _count)
+    if(_count EQUAL 2)
+      add_custom_target(${_gen} DEPENDS ${ARGN})
+      foreach(_user IN LISTS _users)
+        add_dependencies(${_user} ${_gen})
+      endforeach()
+    elseif(_count GREATER 2)
+      add_dependencies(${target} ${_gen})
+    endif()
+  endif()
+  if(TARGET ${_gen})
+    set(_KDE3_GENERATOR_TARGET ${_gen} PARENT_SCOPE)
+  endif()
+endfunction()
+
 function(_kde3_kidl header kidl)
   get_property(_done DIRECTORY PROPERTY _KDE3_KIDL_${kidl})
   if(_done)
@@ -336,6 +378,9 @@ function(_kde3_dcop_source target src kind)
   set(_header "${_dir}/${_base}.h")
   set(_bin "${CMAKE_CURRENT_BINARY_DIR}")
   _kde3_kidl("${_header}" "${_bin}/${_base}.kidl")
+  # the skeleton and the stub of a header share its .kidl
+  _kde3_generated_by_one_target(${target} "${_bin}/${_base}.kidl" "${_bin}/${_base}.kidl")
+  set(_kidl_gen "${_KDE3_GENERATOR_TARGET}")
 
   if(kind STREQUAL "skel")
     set(_outputs "${_bin}/${_base}_skel.cpp")
@@ -356,6 +401,11 @@ function(_kde3_dcop_source target src kind)
       WORKING_DIRECTORY "${_bin}"
       COMMENT "Generating DCOP ${kind} for ${_base}.h"
       VERBATIM)
+  endif()
+  _kde3_generated_by_one_target(${target} "${_bin}/${_base}_${kind}" ${_outputs})
+  # its command depends on the .kidl: after the target that makes that
+  if(_KDE3_GENERATOR_TARGET AND _kidl_gen)
+    add_dependencies(${_KDE3_GENERATOR_TARGET} ${_kidl_gen})
   endif()
   target_sources(${target} PRIVATE ${_outputs})
 endfunction()
@@ -395,6 +445,7 @@ function(_kde3_ui_source target src)
     _kde3_moc_command("${_h}" "${_moc}")
     set_source_files_properties("${_moc}" PROPERTIES HEADER_FILE_ONLY TRUE)
   endif()
+  _kde3_generated_by_one_target(${target} "${_cpp}" "${_h}" "${_cpp}" "${_moc}")
   target_sources(${target} PRIVATE "${_h}" "${_cpp}" "${_moc}")
 endfunction()
 
@@ -425,6 +476,7 @@ function(_kde3_kcfgc_source target src)
       COMMENT "Generating ${_base}.h and ${_base}.cpp from ${_file}"
       VERBATIM)
   endif()
+  _kde3_generated_by_one_target(${target} "${_bin}/${_base}.cpp" "${_bin}/${_base}.h" "${_bin}/${_base}.cpp")
   target_sources(${target} PRIVATE "${_bin}/${_base}.h" "${_bin}/${_base}.cpp")
 endfunction()
 
