@@ -693,7 +693,13 @@ bool KHTMLPart::openURL( const KURL &url )
   args.metaData().insert("PropagateHttpHeader", "true");
   args.metaData().insert("ssl_was_in_use", d->m_ssl_in_use ? "TRUE" : "FALSE" );
   args.metaData().insert("ssl_activate_warnings", "TRUE" );
-  args.metaData().insert("cross-domain", toplevelURL().url());
+  // The page a frame belongs to, for the third-party cookie check of
+  // kio_http.  A top-level document is no third party on any hop of its
+  // redirections (login flows through other sites): none for it.
+  if (parentPart())
+    args.metaData().insert("cross-domain", toplevelURL().url());
+  else
+    args.metaData().remove("cross-domain");
 
   if (d->m_restored)
   {
