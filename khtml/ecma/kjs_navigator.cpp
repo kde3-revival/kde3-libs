@@ -255,19 +255,15 @@ Value Navigator::getValueProperty(ExecState *exec, int token) const
         struct utsname name;
         int ret = uname(&name);
         if ( ret >= 0 )
-            return String(QString::fromLatin1("%1 %1 X11").arg(name.sysname).arg(name.machine));
+            // "Linux x86_64", as other browsers on Linux say
+            return String(QString::fromLatin1("%1 %2").arg(name.sysname).arg(name.machine));
         else // can't happen
             return String(QString::fromLatin1("Unix X11"));
     }
   case CpuClass:
-  {
-    struct utsname name;
-    int ret = uname(&name);
-    if ( ret >= 0 )
-      return String(name.machine);
-    else // can't happen
-      return String("x86");
-  }
+    // Only old Internet Explorer had it; no current browser tells the
+    // processor architecture this way.
+    return Undefined();
   case _Plugins:
     return Value(new Plugins(exec, m_part->pluginsEnabled()));
   case _MimeTypes:
