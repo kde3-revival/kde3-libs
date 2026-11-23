@@ -86,6 +86,7 @@ HTMLFormElementImpl::HTMLFormElementImpl(DocumentImpl *doc, bool implicit)
     m_boundary = "----------" + KApplication::randomString( 42 + 13 );
     m_acceptcharset = "UNKNOWN";
     m_malformed = false;
+    m_autoFillPending = false;
 }
 
 HTMLFormElementImpl::~HTMLFormElementImpl()
@@ -428,12 +429,22 @@ void HTMLFormElementImpl::doAutoFill()
 #ifndef KHTML_NO_WALLET
     const QString key = calculateAutoFillKey(*this);
 
-    if (KWallet::Wallet::keyDoesNotExist(KWallet::Wallet::NetworkWallet(),
-                                         KWallet::Wallet::FormDataFolder(),
-                                         key))
-        return;
+    // Only asks kwalletd whether the key exists; the wallet is neither
+    // opened nor read, and nothing goes into the page.
+    m_autoFillPending = !KWallet::Wallet::keyDoesNotExist(KWallet::Wallet::NetworkWallet(),
+                                                          KWallet::Wallet::FormDataFolder(),
+                                                          key);
+#endif // KHTML_NO_WALLET
+}
 
-    // assert(view())
+bool HTMLFormElementImpl::s_userFocusTraversal = false;
+
+void HTMLFormElementImpl::userEnteredField()
+{
+#ifndef KHTML_NO_WALLET
+    if (!m_autoFillPending || !getDocument()->view())
+        return;
+    m_autoFillPending = false;
     getDocument()->view()->part()->openWallet(this);
 #endif // KHTML_NO_WALLET
 }
@@ -458,7 +469,7 @@ void HTMLFormElementImpl::walletOpened(KWallet::Wallet *w) {
                     current->inputType() == HTMLInputElementImpl::TEXT) &&
                     !current->readOnly() &&
                     map.contains(current->name().string())) {
-                getDocument()->setFocusNode(current);
+                // the focus stays in the field the user entered
                 current->setValue(map[current->name().string()]);
             }
         }
@@ -1000,6 +1011,16 @@ void HTMLGenericFormElementImpl::defaultEventHandler(EventImpl *evt)
 
     if (evt->target()==this && !m_disabled)
     {
+        // Saved login: fill it in when the user clicks into a text or
+        // password field of the form or moves there with Tab - not on a
+        // focus() or an event made by a script.
+        if (m_form && id() == ID_INPUT &&
+            (static_cast<HTMLInputElementImpl*>(this)->inputType() == HTMLInputElementImpl::TEXT ||
+             static_cast<HTMLInputElementImpl*>(this)->inputType() == HTMLInputElementImpl::PASSWORD) &&
+            ((evt->id() == EventImpl::MOUSEDOWN_EVENT && static_cast<MouseEventImpl*>(evt)->qEvent()) ||
+             (evt->id() == EventImpl::DOMFOCUSIN_EVENT && HTMLFormElementImpl::s_userFocusTraversal)))
+            m_form->userEnteredField();
+
         // Report focus in/out changes to the browser extension (editable widgets only)
         KHTMLView* const view = getDocument()->view();
         if (view && evt->id() == EventImpl::DOMFOCUSIN_EVENT && isEditable() && m_render && m_render->isWidget()) {

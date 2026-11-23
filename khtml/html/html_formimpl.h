@@ -84,8 +84,17 @@ public:
     void setEnctype( const DOMString & );
 
     bool autoComplete() const { return m_autocomplete; }
+    // The page is loaded: remember whether the wallet has a login for
+    // this form.  It is filled in only on a user gesture (userEnteredField).
     void doAutoFill();
+    // The user clicked into, or moved the focus with the keyboard to, a
+    // text or password field of this form: fill in the saved login, once.
+    void userEnteredField();
     void walletOpened(KWallet::Wallet *w);
+
+    // Set while KHTMLView moves the focus for the user (Tab, Backtab), so
+    // that the focus change counts as a user gesture for userEnteredField.
+    static bool s_userFocusTraversal;
 
     virtual void parseAttribute(AttributeImpl *attr);
 
@@ -125,6 +134,7 @@ private:
     bool m_malformed : 1;
     bool m_haveTextarea : 1; // for wallet storage
     bool m_havePassword : 1; // for wallet storage
+    bool m_autoFillPending : 1; // the wallet has a login for this form
     DOMString m_name;        // our name
     QMap<QString, QString> m_walletMap; // for wallet storage
 };

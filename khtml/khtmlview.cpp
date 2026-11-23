@@ -1776,8 +1776,13 @@ void KHTMLView::contentsContextMenuEvent ( QContextMenuEvent * /*ce*/ )
 
 bool KHTMLView::focusNextPrevChild( bool next )
 {
-    // Now try to find the next child
-    if (m_part->xmlDocImpl() && focusNextPrevNode(next))
+    // Now try to find the next child.  The user moves the focus: a saved
+    // login may be filled into the field (HTMLFormElementImpl).
+    const bool wasUserFocusTraversal = HTMLFormElementImpl::s_userFocusTraversal;
+    HTMLFormElementImpl::s_userFocusTraversal = true;
+    const bool found = m_part->xmlDocImpl() && focusNextPrevNode(next);
+    HTMLFormElementImpl::s_userFocusTraversal = wasUserFocusTraversal;
+    if (found)
     {
 	if (m_part->xmlDocImpl()->focusNode())
 	    kdDebug() << "focusNode.name: "
