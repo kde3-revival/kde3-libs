@@ -959,6 +959,11 @@ void TransferJob::slotRedirection( const KURL &url)
           m_redirectionURL.setUser(m_url.user()); // Preserve user
        m_redirectionList.append(url);
        m_outgoingMetaData["ssl_was_in_use"] = m_incomingMetaData["ssl_in_use"];
+       // The next hop starts from the Referer this one sent (kio_http
+       // reduces it by its policy: an origin only, or none, stays so;
+       // the Fetch standard's referrer is updated on every hop the same way).
+       if (m_incomingMetaData.contains("referrer") && m_outgoingMetaData.contains("referrer"))
+          m_outgoingMetaData["referrer"] = m_incomingMetaData["referrer"];
        // Tell the user that we haven't finished yet
        emit redirection(this, m_redirectionURL);
     }

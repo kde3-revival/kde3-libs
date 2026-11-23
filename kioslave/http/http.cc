@@ -3658,10 +3658,9 @@ try_again:
     m_bRedirect = true;
     m_redirectLocation = u;
 
-    if (!m_request.id.isEmpty())
-    {
-       sendMetaData();
-    }
+    // Always now: the job takes the Referer sent ("referrer") for the next
+    // hop from it (KIO::TransferJob::slotRedirection).
+    sendMetaData();
 
     kdDebug(7113) << "(" << m_pid << ") request.url: " << m_request.url.url()
                   << endl << "LocationStr: " << locationStr.data() << endl;
