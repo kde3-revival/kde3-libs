@@ -3235,7 +3235,20 @@ void KHTMLView::viewportWheelEvent(QWheelEvent* e)
 
     if ( ( e->state() & ControlButton) == ControlButton )
     {
-        emit zoomView( - e->delta() );
+        // one zoom step per 120 (one notch); smooth scrolling sends less
+        static int zoomRest = 0;
+        static const void *zoomRest_owner = 0;
+        if ( zoomRest_owner != this ) {
+            zoomRest_owner = this;
+            zoomRest = 0;
+        }
+        if ( ( zoomRest > 0 && e->delta() < 0 ) || ( zoomRest < 0 && e->delta() > 0 ) )
+            zoomRest = 0; // the other direction starts over
+        zoomRest += e->delta();
+        for ( ; zoomRest >= 120; zoomRest -= 120 )
+            emit zoomView( -120 );
+        for ( ; zoomRest <= -120; zoomRest += 120 )
+            emit zoomView( 120 );
         e->accept();
     }
     else if (d->firstRelayout)

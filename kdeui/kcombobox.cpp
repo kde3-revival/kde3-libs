@@ -619,13 +619,22 @@ void KHistoryCombo::wheelEvent( QWheelEvent *ev )
         QApplication::sendEvent( lb, ev );
         return;
     }
-    // Otherwise make it change the text without emitting activated
-    if ( ev->delta() > 0 ) {
-        rotateUp();
-    } else {
-        rotateDown();
+    // Otherwise make it change the text without emitting activated,
+    // once per 120 (one notch); smooth scrolling sends less
+    static int rest = 0;
+    static const void *rest_owner = 0;
+    if ( rest_owner != this ) {
+        rest_owner = this;
+        rest = 0;
     }
+    if ( ( rest > 0 && ev->delta() < 0 ) || ( rest < 0 && ev->delta() > 0 ) )
+        rest = 0; // the other direction starts over
+    rest += ev->delta();
     ev->accept();
+    for ( ; rest >= 120; rest -= 120 )
+        rotateUp();
+    for ( ; rest <= -120; rest += 120 )
+        rotateDown();
 }
 
 void KHistoryCombo::slotReset()

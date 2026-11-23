@@ -3264,14 +3264,32 @@ void KateViewInternal::clear()
 void KateViewInternal::wheelEvent(QWheelEvent* e)
 {
   if (m_lineScroll->minValue() != m_lineScroll->maxValue() && e->orientation() != Qt::Horizontal) {
-    // React to this as a vertical event
+    // React to this as a vertical event.
+    // Smooth scrolling (touchpads) sends deltas below 120 (one notch):
+    // they add up, in 1/120 of a line (of a page with Ctrl/Shift)
+    static int wheelRest = 0;
+    static const void *wheelOwner = 0;
+    if ( wheelOwner != this ) {
+      wheelOwner = this;
+      wheelRest = 0;
+    }
+    if ( ( wheelRest > 0 && e->delta() < 0 ) || ( wheelRest < 0 && e->delta() > 0 ) )
+      wheelRest = 0; // the other direction starts over
     if ( ( e->state() & ControlButton ) || ( e->state() & ShiftButton ) ) {
-      if (e->delta() > 0)
+      wheelRest += e->delta();
+      int pages = wheelRest / 120;
+      wheelRest -= pages * 120;
+      for ( ; pages > 0; --pages )
         scrollPrevPage();
-      else
+      for ( ; pages < 0; ++pages )
         scrollNextPage();
     } else {
-      scrollViewLines(-((e->delta() / 120) * QApplication::wheelScrollLines()));
+      wheelRest += e->delta() * QApplication::wheelScrollLines();
+      int lines = wheelRest / 120;
+      wheelRest -= lines * 120;
+      if ( lines == 0 )
+        return;
+      scrollViewLines( -lines );
       // maybe a menu was opened or a bubbled window title is on us -> we shall erase it
       update();
       leftBorder->update();

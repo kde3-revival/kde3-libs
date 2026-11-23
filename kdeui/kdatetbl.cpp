@@ -446,7 +446,20 @@ KDateTable::setFontSize(int size)
 void
 KDateTable::wheelEvent ( QWheelEvent * e )
 {
-    setDate(date.addMonths( -(int)(e->delta()/120)) );
+    static int rest = 0;
+    static const void *rest_owner = 0;
+    if ( rest_owner != this ) {
+        rest_owner = this;
+        rest = 0;
+    }
+    if ( ( rest > 0 && e->delta() < 0 ) || ( rest < 0 && e->delta() > 0 ) )
+        rest = 0; // the other direction starts over
+    // one month per 120 (one notch); smooth scrolling sends less
+    rest += e->delta();
+    int months = rest / 120;
+    rest -= months * 120;
+    if ( months )
+        setDate(date.addMonths( -months ) );
     e->accept();
 }
 

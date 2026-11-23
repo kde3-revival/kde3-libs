@@ -335,10 +335,25 @@ void KTabWidget::wheelDelta( int delta )
     if ( count() < 2 )
         return;
 
+    // one tab per 120 (one notch); smooth scrolling sends less
+    static int rest = 0;
+    static const void *rest_owner = 0;
+    if ( rest_owner != this ) {
+        rest_owner = this;
+        rest = 0;
+    }
+    if ( ( rest > 0 && delta < 0 ) || ( rest < 0 && delta > 0 ) )
+        rest = 0; // the other direction starts over
+    rest += delta;
+    int steps = rest / 120;
+    rest -= steps * 120;
+    if ( steps == 0 )
+        return;
+
     int page = currentPageIndex();
-    if ( delta < 0 )
+    for ( ; steps < 0; ++steps )
          page = (page + 1) % count();
-    else {
+    for ( ; steps > 0; --steps ) {
         page--;
         if ( page < 0 )
             page = count() - 1;

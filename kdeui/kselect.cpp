@@ -160,10 +160,24 @@ void KXYSelector::mouseMoveEvent( QMouseEvent *e )
 
 void KXYSelector::wheelEvent( QWheelEvent *e )
 {
+	static int rest = 0;
+	static const void *rest_owner = 0;
+	if ( rest_owner != this ) {
+		rest_owner = this;
+		rest = 0;
+	}
+	if ( ( rest > 0 && e->delta() < 0 ) || ( rest < 0 && e->delta() > 0 ) )
+		rest = 0; // the other direction starts over
+	// one step per 120 (one notch); smooth scrolling sends less
+	rest += e->delta();
+	int steps = rest / 120;
+	rest -= steps * 120;
+	if ( steps == 0 )
+		return;
 	if ( e->orientation() == Qt::Horizontal )
-		setValues( xValue() + e->delta()/120, yValue() );
-	else	
-		setValues( xValue(), yValue() + e->delta()/120 );
+		setValues( xValue() + steps, yValue() );
+	else
+		setValues( xValue(), yValue() + steps );
 	
 	emit valueChanged( xPos, yPos );
 }
@@ -304,8 +318,20 @@ void KSelector::mouseMoveEvent( QMouseEvent *e )
 
 void KSelector::wheelEvent( QWheelEvent *e )
 {
-	int val = value() + e->delta()/120;
-	setValue( val );
+	static int rest = 0;
+	static const void *rest_owner = 0;
+	if ( rest_owner != this ) {
+		rest_owner = this;
+		rest = 0;
+	}
+	if ( ( rest > 0 && e->delta() < 0 ) || ( rest < 0 && e->delta() > 0 ) )
+		rest = 0; // the other direction starts over
+	// one step per 120 (one notch); smooth scrolling sends less
+	rest += e->delta();
+	int steps = rest / 120;
+	rest -= steps * 120;
+	if ( steps )
+		setValue( value() + steps );
 }
 
 void KSelector::valueChange()
