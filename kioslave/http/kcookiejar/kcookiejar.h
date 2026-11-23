@@ -167,6 +167,14 @@ public:
     QString findCookies(const QString &_url, bool useDOMFormat, long windowId, KHttpCookieList *pendingCookies=0);
 
     /**
+     * Whether cookies must neither be sent with nor taken from a request
+     * for @p _url in a page whose top-level document is @p topLevelURL:
+     * the request is third-party (another site, see KCookieSite) and
+     * the policy rejects cross-domain cookies.
+     */
+    bool blocksThirdParty(const QString &_url, const QString &topLevelURL) const;
+
+    /**
      * This function parses cookie_headers and returns a linked list of
      * valid KHttpCookie objects for all cookies found in cookie_headers.
      * If no cookies could be found 0 is returned.

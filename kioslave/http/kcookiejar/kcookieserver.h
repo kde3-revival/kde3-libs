@@ -47,11 +47,26 @@ public:
 k_dcop:
   QString findCookies(QString);
   QString findCookies(QString, long);
+  /**
+   * Like findCookies(url, windowId), for a request made by a page whose
+   * top-level document is @p topLevelURL (empty: not known).  Returns
+   * nothing for a third-party request if cross-domain cookies are
+   * rejected.
+   */
+  QString findCookies(QString url, long windowId, QString topLevelURL);
   QStringList findDomains();
   QStringList findCookies(QValueList<int>,QString,QString,QString,QString);
   QString findDOMCookies(QString);
   QString findDOMCookies(QString, long);
+  /** document.cookie of a frame whose top-level document is @p topLevelURL */
+  QString findDOMCookies(QString url, long windowId, QString topLevelURL);
   void addCookies(QString, QCString, long);
+  /**
+   * Cookies set by a response to, or by a script of, a frame whose
+   * top-level document is @p topLevelURL: third-party ones are
+   * cross-domain cookies.
+   */
+  void addCookies(QString url, QCString cookieHeader, long windowId, QString topLevelURL);
   void deleteCookie(QString, QString, QString, QString);
   void deleteCookiesFromDomain(QString);
   void deleteSessionCookies(long);

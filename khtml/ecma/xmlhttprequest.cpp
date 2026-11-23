@@ -391,6 +391,10 @@ void XMLHttpRequest::send(const QString& _body)
 
   job->addMetaData("PropagateHttpHeader", "true");
 
+  // The top-level document, for the third-party cookie check of kio_http
+  if (doc->view() && doc->view()->part())
+    job->addMetaData("cross-domain", doc->view()->part()->toplevelURL().url());
+
   // Set the default referrer if one is not already supplied
   // through setRequestHeader. NOTE: the user can still disable
   // this feature at the protocol level (kio_http).

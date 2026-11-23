@@ -105,6 +105,33 @@ DOMString HTMLDocumentImpl::lastModified() const
     return DOMString();
 }
 
+// Whether the cookie jar takes the top-level document of the page, for
+// its third-party check (not a jar older than this library: kcookiejar
+// not restarted after an update).  Asked once per process.
+static bool cookieJarKnowsTopLevel()
+{
+    static int known = -1;
+    if (known == -1)
+    {
+        bool ok = false;
+        QCStringList functions = kapp->dcopClient()->remoteFunctions("kcookiejar", "kcookiejar", &ok);
+        if (!ok)
+            return false; // not running yet: ask again next time
+        // "void addCookies(QString url,QCString cookieHeader,long int windowId,QString topLevelURL)"
+        known = 0;
+        for (QCStringList::ConstIterator it = functions.begin(); it != functions.end(); ++it)
+            if ((*it).find(" addCookies(") != -1 && (*it).contains(',') == 3)
+                known = 1;
+    }
+    return known == 1;
+}
+
+// The top-level document of the page, empty if there is no part.
+static QString topLevelURL(KHTMLView *v)
+{
+    return (v && v->part()) ? v->part()->toplevelURL().url() : QString::null;
+}
+
 DOMString HTMLDocumentImpl::cookie() const
 {
     long windowId = 0;
@@ -117,8 +144,12 @@ DOMString HTMLDocumentImpl::cookie() const
     QByteArray params, reply;
     QDataStream stream(params, IO_WriteOnly);
     stream << URL().url() << windowId;
+    bool withTopLevel = cookieJarKnowsTopLevel();
+    if (withTopLevel)
+        stream << topLevelURL(v);
     if (!kapp->dcopClient()->call("kcookiejar", "kcookiejar",
-                                  "findDOMCookies(QString,long int)", params,
+                                  withTopLevel ? "findDOMCookies(QString,long int,QString)"
+                                               : "findDOMCookies(QString,long int)", params,
                                   replyType, reply))
     {
        kdWarning(6010) << "Can't communicate with cookiejar!" << endl;
@@ -151,13 +182,16 @@ void HTMLDocumentImpl::setCookie( const DOMString & value )
     fake_header.append(value.string().latin1());
     fake_header.append("\n");
     stream << URL().url() << fake_header << windowId;
-    if (!kapp->dcopClient()->send("kcookiejar", "kcookiejar",
-                                  "addCookies(QString,QCString,long int)", params))
+    bool withTopLevel = cookieJarKnowsTopLevel();
+    if (withTopLevel)
+        stream << topLevelURL(v);
+    const char *function = withTopLevel ? "addCookies(QString,QCString,long int,QString)"
+                                        : "addCookies(QString,QCString,long int)";
+    if (!kapp->dcopClient()->send("kcookiejar", "kcookiejar", function, params))
     {
          // Maybe it wasn't running (e.g. we're opening local html files)
          KApplication::startServiceByDesktopName( "kcookiejar");
-         if (!kapp->dcopClient()->send("kcookiejar", "kcookiejar",
-                                       "addCookies(QString,QCString,long int)", params))
+         if (!kapp->dcopClient()->send("kcookiejar", "kcookiejar", function, params))
              kdWarning(6010) << "Can't communicate with cookiejar!" << endl;
     }
 }

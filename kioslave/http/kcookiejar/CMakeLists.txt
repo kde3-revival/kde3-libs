@@ -11,12 +11,16 @@ kde3_add_module(kded_kcookiejar
     kcookieserver.cpp
     kcookieserver.skel
     kcookiewin.cpp
+    kcookiesite.cpp
   MOC
     kcookieserver.h
     kcookiewin.h
   LINK
     kio
 )
+if(HAVE_LIBPSL)
+  target_link_libraries(kded_kcookiejar PRIVATE PkgConfig::LIBPSL)
+endif()
 
 install(FILES
   kcookiejar.desktop

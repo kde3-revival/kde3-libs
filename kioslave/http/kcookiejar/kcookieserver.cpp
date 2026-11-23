@@ -44,6 +44,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include "kcookiejar.h"
 #include "kcookiewin.h"
 #include "kcookieserver.h"
+#include "kcookiesite.h"
 
 extern "C" {
     KDE_EXPORT KDEDModule *create_kcookiejar(const QCString &name)
@@ -399,6 +400,15 @@ KCookieServer::findCookies(QString url, long windowId)
 }
 
 // DCOP function
+QString
+KCookieServer::findCookies(QString url, long windowId, QString topLevelURL)
+{
+   if (mCookieJar->blocksThirdParty(url, topLevelURL))
+      return QString::null;
+   return findCookies(url, windowId);
+}
+
+// DCOP function
 QStringList
 KCookieServer::findDomains()
 {
@@ -469,10 +479,28 @@ KCookieServer::findDOMCookies(QString url, long windowId)
 }
 
 // DCOP function
+QString
+KCookieServer::findDOMCookies(QString url, long windowId, QString topLevelURL)
+{
+   if (mCookieJar->blocksThirdParty(url, topLevelURL))
+      return QString::null;
+   return findDOMCookies(url, windowId);
+}
+
+// DCOP function
 void
 KCookieServer::addCookies(QString arg1, QCString arg2, long arg3)
 {
    addCookies(arg1, arg2, arg3, false);
+}
+
+// DCOP function
+void
+KCookieServer::addCookies(QString url, QCString cookieHeader, long windowId, QString topLevelURL)
+{
+   if (KCookieSite::isThirdParty(url, topLevelURL))
+      cookieHeader.prepend("Cross-Domain\n");
+   addCookies(url, cookieHeader, windowId, false);
 }
 
 // DCOP function

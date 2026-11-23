@@ -335,7 +335,8 @@ protected:
   /**
    * Look for cookies in the cookiejar
    */
-  QString findCookies( const QString &url);
+  QString findCookies( const QString &url, const QString &topLevel );
+  QString topLevelURL();
 
   /**
    * Do a cache lookup for the current url. (m_state.url)

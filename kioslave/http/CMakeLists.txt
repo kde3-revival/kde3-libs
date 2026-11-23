@@ -8,6 +8,7 @@ kde3_add_kdeinit_executable(kio_http_cache_cleaner
 kde3_add_module(kio_http
   SOURCES
     http.cc
+    kcookiejar/kcookiesite.cpp
   MOC
     http.h
   LINK
@@ -27,6 +28,9 @@ target_include_directories(kio_http PRIVATE
   "${PROJECT_SOURCE_DIR}/interfaces" "${PROJECT_SOURCE_DIR}/kio/httpfilter")
 if(HAVE_LIBGSSAPI)
   target_link_libraries(kio_http PRIVATE PkgConfig::GSSAPI)
+endif()
+if(HAVE_LIBPSL)
+  target_link_libraries(kio_http PRIVATE PkgConfig::LIBPSL)
 endif()
 
 add_subdirectory(kcookiejar)

@@ -333,8 +333,10 @@ if(KDE3_WITH_LIBIDN)
 endif()
 
 # libpsl (kssl: no wildcard certificate for a whole public suffix,
-# "*.co.uk")
-option(KDE3_WITH_LIBPSL "Refuse wildcard certificates for public suffixes (libpsl)" ON)
+# "*.co.uk"; cookies: which requests are third-party, "a.github.io" and
+# "b.github.io" are different sites.  Without it the cookie jar falls
+# back to comparing the last two labels of the host names.)
+option(KDE3_WITH_LIBPSL "Public Suffix List (libpsl): wildcard certificates, third-party cookies" ON)
 if(KDE3_WITH_LIBPSL)
   pkg_check_modules(LIBPSL IMPORTED_TARGET libpsl)
   if(LIBPSL_FOUND)

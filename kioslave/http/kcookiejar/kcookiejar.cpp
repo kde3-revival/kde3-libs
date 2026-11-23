@@ -70,6 +70,7 @@
 #include <kdebug.h>
 
 #include "kcookiejar.h"
+#include "kcookiesite.h"
 
 
 // BR87227
@@ -333,6 +334,7 @@ QString KCookieJar::findCookies(const QString &_url, bool useDOMFormat, long win
     QString path;
     KHttpCookiePtr cookie;
     KCookieAdvice advice = m_globalAdvice;
+    bool domainAdvice = false; // advice comes from a domain's policy
 
     if (!parseURL(_url, fqdn, path))
         return cookieStr;
@@ -367,16 +369,21 @@ QString KCookieJar::findCookies(const QString &_url, bool useDOMFormat, long win
        }
 
        if (cookieList->getAdvice() != KCookieDunno)
+       {
           advice = cookieList->getAdvice();
+          domainAdvice = true;
+       }
 
        for ( cookie=cookieList->first(); cookie != 0; cookie=cookieList->next() )
        {
           // If the we are setup to automatically accept all session cookies and to
           // treat all cookies as session cookies or the current cookie is a session
-          // cookie, then send the cookie back regardless of either policy.
+          // cookie, then send the cookie back regardless of the global policy.
+          // A domain whose policy is Reject gets no cookies at all.
           if (advice == KCookieReject &&
-              !(m_autoAcceptSessionCookies && 
-                (m_ignoreCookieExpirationDate || cookie->expireDate() == 0)))
+              (domainAdvice ||
+               !(m_autoAcceptSessionCookies &&
+                 (m_ignoreCookieExpirationDate || cookie->expireDate() == 0))))
               continue;
 
           if (!cookie->match(fqdn, domains, path))
@@ -1025,10 +1032,6 @@ KCookieAdvice KCookieJar::cookieAdvice(KHttpCookiePtr cookiePtr)
           cookiePtr->fixDomain(QString::null);
     }
 
-    if (m_autoAcceptSessionCookies && (cookiePtr->expireDate() == 0 ||
-        m_ignoreCookieExpirationDate))
-       return KCookieAccept;
-
     KCookieAdvice advice = KCookieDunno;
     bool isFQDN = true; // First is FQDN
     QStringList::Iterator it = domains.begin(); // Start with FQDN which first in the list.
@@ -1047,10 +1050,21 @@ KCookieAdvice KCookieJar::cookieAdvice(KHttpCookiePtr cookiePtr)
        it = domains.begin(); // Continue from begin of remaining list
     }
 
+    // Session cookies are accepted whatever the global policy says, if
+    // so configured, but not from a domain whose policy is Reject.
+    if (advice != KCookieReject && m_autoAcceptSessionCookies &&
+        (cookiePtr->expireDate() == 0 || m_ignoreCookieExpirationDate))
+       return KCookieAccept;
+
     if (advice == KCookieDunno)
         advice = m_globalAdvice;
 
     return advice;
+}
+
+bool KCookieJar::blocksThirdParty(const QString &_url, const QString &topLevelURL) const
+{
+    return m_rejectCrossDomainCookies && KCookieSite::isThirdParty(_url, topLevelURL);
 }
 
 //

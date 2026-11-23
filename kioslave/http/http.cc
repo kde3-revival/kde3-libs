@@ -71,6 +71,7 @@
 
 #include "httpfilter.h"
 #include "http.h"
+#include "kcookiejar/kcookiesite.h"
 
 #ifdef HAVE_LIBGSSAPI
 #ifdef GSSAPI_MIT
@@ -121,41 +122,14 @@ static char * trimLead (char *orig_string)
   return orig_string;
 }
 
+// Whether a request for host fqdn is made by a page of another site (the
+// top-level document originURL, the "cross-domain" meta data).
 static bool isCrossDomainRequest( const QString& fqdn, const QString& originURL )
 {
   if (originURL == "true") // Backwards compatibility
      return true;
 
-  KURL url ( originURL );
-
-  // Document Origin domain
-  QString a = url.host();
-
-  // Current request domain
-  QString b = fqdn;
-
-  if (a == b)
-    return false;
-
-  QStringList l1 = QStringList::split('.', a);
-  QStringList l2 = QStringList::split('.', b);
-
-  while(l1.count() > l2.count())
-      l1.pop_front();
-
-  while(l2.count() > l1.count())
-      l2.pop_front();
-
-  while(l2.count() >= 2)
-  {
-      if (l1 == l2)
-          return false;
-
-      l1.pop_front();
-      l2.pop_front();
-  }
-
-  return true;
+  return !KCookieSite::sameSite(KURL(originURL).host(), fqdn);
 }
 
 /*
@@ -2489,7 +2463,7 @@ bool HTTPProtocol::httpOpen()
     {
       m_request.cookieMode = HTTPRequest::CookiesAuto;
       if (m_request.bUseCookiejar)
-        cookieStr = findCookies( m_request.url.url());
+        cookieStr = findCookies( m_request.url.url(), topLevelURL());
     }
 
     if (!cookieStr.isEmpty())
@@ -4644,7 +4618,19 @@ void HTTPProtocol::addCookies( const QString &url, const QCString &cookieHeader 
    }
 }
 
-QString HTTPProtocol::findCookies( const QString &url)
+// The top-level document of the page that makes this request, for the
+// cookie jar's third-party check; empty for requests not made by a web
+// page.  KHTML sends it with subresources, frames and XMLHttpRequest, and
+// for a top-level document the document itself; Konqueror's navigations
+// (links, typed URLs) do not send it.  ("main_frame_request" does not
+// tell a top-level navigation: KHTML sets it for the frames of the
+// top-level page too.)
+QString HTTPProtocol::topLevelURL()
+{
+  return metaData("cross-domain");
+}
+
+QString HTTPProtocol::findCookies( const QString &url, const QString &topLevel )
 {
   QCString replyType;
   QByteArray params;
@@ -4654,13 +4640,24 @@ QString HTTPProtocol::findCookies( const QString &url)
   long windowId = m_request.window.toLong();
   result = QString::null;
   QDataStream stream(params, IO_WriteOnly);
-  stream << url << windowId;
+  stream << url << windowId << topLevel;
 
-  if ( !dcopClient()->call( "kded", "kcookiejar", "findCookies(QString,long int)",
+  if ( !dcopClient()->call( "kded", "kcookiejar", "findCookies(QString,long int,QString)",
                             params, replyType, reply ) )
   {
-     kdWarning(7113) << "(" << m_pid << ") Can't communicate with kded_kcookiejar!" << endl;
-     return result;
+     // A cookie jar older than this slave (kded not restarted after an
+     // update) has no third-party check: send it no third-party requests.
+     if (!topLevel.isEmpty() && isCrossDomainRequest(KURL(url).host(), topLevel))
+        return result;
+     QByteArray oldParams;
+     QDataStream oldStream(oldParams, IO_WriteOnly);
+     oldStream << url << windowId;
+     if ( !dcopClient()->call( "kded", "kcookiejar", "findCookies(QString,long int)",
+                               oldParams, replyType, reply ) )
+     {
+        kdWarning(7113) << "(" << m_pid << ") Can't communicate with kded_kcookiejar!" << endl;
+        return result;
+     }
   }
   if ( replyType == "QString" )
   {
