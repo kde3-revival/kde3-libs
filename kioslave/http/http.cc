@@ -4711,9 +4711,16 @@ QString HTTPProtocol::findCookies( const QString &url, const QString &topLevel )
                             params, replyType, reply ) )
   {
      // A cookie jar older than this slave (kded not restarted after an
-     // update) has no third-party check: send it no third-party requests.
+     // update) has no third-party check: kio_http makes it ...
      if (!topLevel.isEmpty() && isCrossDomainRequest(KURL(url).host(), topLevel))
-        return result;
+     {
+        // ... if the user's policy rejects cross-domain cookies (the jar's
+        // setting, read here because the old jar does not check it)
+        KConfig jarConfig("kcookiejarrc", true, false);
+        jarConfig.setGroup("Cookie Policy");
+        if (jarConfig.readBoolEntry("RejectCrossDomainCookies", true))
+           return result;
+     }
      QByteArray oldParams;
      QDataStream oldStream(oldParams, IO_WriteOnly);
      oldStream << url << windowId;
