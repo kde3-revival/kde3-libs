@@ -438,6 +438,8 @@ void HTMLFormElementImpl::doAutoFill()
 }
 
 bool HTMLFormElementImpl::s_userFocusTraversal = false;
+bool HTMLFormElementImpl::s_scriptKeyTraversal = false;
+NodeImpl* HTMLFormElementImpl::s_userFocusTarget = 0;
 
 void HTMLFormElementImpl::userEnteredField()
 {
@@ -1017,8 +1019,9 @@ void HTMLGenericFormElementImpl::defaultEventHandler(EventImpl *evt)
         if (m_form && id() == ID_INPUT &&
             (static_cast<HTMLInputElementImpl*>(this)->inputType() == HTMLInputElementImpl::TEXT ||
              static_cast<HTMLInputElementImpl*>(this)->inputType() == HTMLInputElementImpl::PASSWORD) &&
-            ((evt->id() == EventImpl::MOUSEDOWN_EVENT && static_cast<MouseEventImpl*>(evt)->qEvent()) ||
-             (evt->id() == EventImpl::DOMFOCUSIN_EVENT && HTMLFormElementImpl::s_userFocusTraversal)))
+            ((evt->id() == EventImpl::MOUSEDOWN_EVENT && evt->isMouseEvent() &&
+              static_cast<MouseEventImpl*>(evt)->qEvent()) ||
+             (evt->id() == EventImpl::DOMFOCUSIN_EVENT && HTMLFormElementImpl::s_userFocusTarget == this)))
             m_form->userEnteredField();
 
         // Report focus in/out changes to the browser extension (editable widgets only)
@@ -1052,9 +1055,15 @@ void HTMLGenericFormElementImpl::defaultEventHandler(EventImpl *evt)
 	        if ( k && (k->key() == Qt::Key_Tab || k->key() == Qt::Key_BackTab) ) {
 		    QWidget* const widget = static_cast<RenderWidget*>(m_render)->widget();
 		    QFocusEvent::setReason( k->key() == Qt::Key_Tab ? QFocusEvent::Tab : QFocusEvent::Backtab );
+		    // a Tab a script made moves the focus too, but is no
+		    // user gesture (saved logins)
+		    const bool wasScriptKey = HTMLFormElementImpl::s_scriptKeyTraversal;
+		    if (static_cast<KeyEventBaseImpl *>(evt)->isSynthetic())
+			HTMLFormElementImpl::s_scriptKeyTraversal = true;
 		    if (widget)
                         static_cast<FocusHandleWidget *>(widget)
 			    ->focusNextPrev(k->key() == Qt::Key_Tab);
+		    HTMLFormElementImpl::s_scriptKeyTraversal = wasScriptKey;
 		    QFocusEvent::resetReason();
                     evt->setDefaultHandled();
 	        }

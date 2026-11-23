@@ -1779,7 +1779,7 @@ bool KHTMLView::focusNextPrevChild( bool next )
     // Now try to find the next child.  The user moves the focus: a saved
     // login may be filled into the field (HTMLFormElementImpl).
     const bool wasUserFocusTraversal = HTMLFormElementImpl::s_userFocusTraversal;
-    HTMLFormElementImpl::s_userFocusTraversal = true;
+    HTMLFormElementImpl::s_userFocusTraversal = !HTMLFormElementImpl::s_scriptKeyTraversal;
     const bool found = m_part->xmlDocImpl() && focusNextPrevNode(next);
     HTMLFormElementImpl::s_userFocusTraversal = wasUserFocusTraversal;
     if (found)
@@ -2070,6 +2070,17 @@ bool KHTMLView::scrollTo(const QRect &bounds)
 
 }
 
+// Focus @p node for Tab traversal; if the user moves the focus, @p node
+// (only) may take that as a user gesture (HTMLFormElementImpl).
+static void setTraversalFocus(DocumentImpl *doc, NodeImpl *node)
+{
+    NodeImpl *const oldTarget = HTMLFormElementImpl::s_userFocusTarget;
+    if (HTMLFormElementImpl::s_userFocusTraversal)
+        HTMLFormElementImpl::s_userFocusTarget = node;
+    doc->setFocusNode(node);
+    HTMLFormElementImpl::s_userFocusTarget = oldTarget;
+}
+
 bool KHTMLView::focusNextPrevNode(bool next)
 {
     // Sets the focus node of the document to be the node after (or if
@@ -2123,7 +2134,7 @@ bool KHTMLView::focusNextPrevNode(bool next)
 		    d->tabMovePending = false;
 		    d->lastTabbingDirection = next;
 		    d->pseudoFocusNode = KHTMLViewPrivate::PFNone;
-		    m_part->xmlDocImpl()->setFocusNode(toFocus);
+		    setTraversalFocus(m_part->xmlDocImpl(), toFocus);
 		    Node guard(toFocus);
 		    if (!toFocus->hasOneRef() )
 		    {
@@ -2207,7 +2218,7 @@ bool KHTMLView::focusNextPrevNode(bool next)
 	//kdDebug ( 6000 ) << " target reached.\n";
 	d->tabMovePending = false;
 
-	m_part->xmlDocImpl()->setFocusNode(newFocusNode);
+	setTraversalFocus(m_part->xmlDocImpl(), newFocusNode);
 	if (newFocusNode)
 	{
 	    Node guard(newFocusNode);

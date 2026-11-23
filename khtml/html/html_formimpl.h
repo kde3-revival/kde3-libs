@@ -92,9 +92,14 @@ public:
     void userEnteredField();
     void walletOpened(KWallet::Wallet *w);
 
-    // Set while KHTMLView moves the focus for the user (Tab, Backtab), so
-    // that the focus change counts as a user gesture for userEnteredField.
+    // Tab/Backtab focus traversal by KHTMLView: s_userFocusTraversal
+    // while it is the user's (not started by a key event a script made:
+    // s_scriptKeyTraversal); s_userFocusTarget is the node it focuses
+    // right then (not another one a focus handler's script picks).  That
+    // focus change counts as a user gesture for userEnteredField.
     static bool s_userFocusTraversal;
+    static bool s_scriptKeyTraversal;
+    static DOM::NodeImpl* s_userFocusTarget;
 
     virtual void parseAttribute(AttributeImpl *attr);
 
