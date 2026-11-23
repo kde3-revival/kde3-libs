@@ -309,10 +309,16 @@ void ProviderLoader::load( const QString &type, const QString &providersList )
   	providersUrl = cfg->readEntry( "ProvidersUrl" );
 
   if ( providersUrl.isEmpty() ) {
-    // TODO: Replace the default by the real one.
-    QString server = cfg->readEntry( "MasterServer",
-                                     "http://korganizer.kde.org" );
-  
+    // Only a master server the application names: the old default,
+    // korganizer.kde.org, is gone (no such host).  Nothing configured:
+    // no providers, and nothing is asked of the network.
+    QString server = cfg->readEntry( "MasterServer" );
+    if ( server.isEmpty() ) {
+      kdDebug() << "ProviderLoader::load(): no providers configured" << endl;
+      emit providersLoaded( &mProviders );
+      return;
+    }
+
     providersUrl = server + "/knewstuff/" + type + "/providers.xml";
   }
 
