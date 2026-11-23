@@ -132,6 +132,92 @@ static bool isCrossDomainRequest( const QString& fqdn, const QString& originURL 
   return !KCookieSite::sameSite(KURL(originURL).host(), fqdn);
 }
 
+// Whether u is a secure (TLS) URL
+static bool isSecureURL( const KURL& u )
+{
+  QString p = u.protocol().lower();
+  return p == "https" || p == "webdavs";
+}
+
+// The origin of u: "scheme://host[:port]/", the scheme of WebDAV as HTTP
+static KURL originOf( const KURL& u )
+{
+  KURL origin;
+  QString protocol = u.protocol().lower();
+  if (protocol.startsWith("webdav"))
+     protocol.replace(0, 6, "http");
+  origin.setProtocol(protocol);
+  origin.setHost(u.host().lower());
+  unsigned short defaultPort = (protocol == "https") ? 443 : 80;
+  if (u.port() && u.port() != defaultPort)
+     origin.setPort(u.port());
+  origin.setPath("/");
+  return origin;
+}
+
+// The Referer to send with a request for url from the page referrer, by
+// the referrer policy (the "ReferrerPolicy" setting):
+//  - "strict-origin-when-cross-origin" (default, as in current browsers):
+//    the whole URL (without fragment and user name/password) to the same
+//    origin, only "scheme://host[:port]/" to other origins, nothing from
+//    a secure page to a not secure URL;
+//  - "no-referrer-when-downgrade": the whole URL to every origin, nothing
+//    from a secure page to a not secure URL (what kio_http did before);
+//  - "same-origin": the whole URL to the same origin only;
+//  - "strict-origin": only the origin, nothing on a downgrade;
+//  - "no-referrer": never.
+// The downgrade test looks at the referrer itself, so it holds for
+// subresources and XMLHttpRequest too, not only for navigations.
+// Only http(s) and webdav(s) referrers are sent.
+static QString referrerFor( KURL referrer, const KURL& url, const QString& policySetting )
+{
+  QString policy = policySetting.stripWhiteSpace().lower();
+  if (!referrer.isValid() || policy == "no-referrer")
+     return QString::null;
+
+  QString protocol = referrer.protocol().lower();
+  if (!protocol.startsWith("http") && !protocol.startsWith("webdav"))
+     return QString::null;
+
+  bool downgrade = isSecureURL(referrer) && !isSecureURL(url);
+  bool sameOrigin = originOf(referrer) == originOf(url);
+
+  if (policy == "same-origin")
+  {
+     if (!sameOrigin)
+        return QString::null;
+  }
+  else if (policy == "strict-origin")
+  {
+     if (downgrade)
+        return QString::null;
+     return originOf(referrer).url();
+  }
+  else if (policy == "no-referrer-when-downgrade")
+  {
+     if (downgrade)
+        return QString::null;
+  }
+  else // strict-origin-when-cross-origin, also for unknown values
+  {
+     if (downgrade)
+        return QString::null;
+     if (!sameOrigin)
+        return originOf(referrer).url();
+  }
+
+  // Sanitize
+  if (protocol.startsWith("webdav"))
+  {
+     protocol.replace(0, 6, "http");
+     referrer.setProtocol(protocol);
+  }
+  referrer.setRef(QString::null);
+  referrer.setUser(QString::null);
+  referrer.setPass(QString::null);
+  return referrer.url();
+}
+
 /*
   Eliminates any custom header that could potentically alter the request
 */
@@ -283,30 +369,9 @@ void HTTPProtocol::resetSessionSettings()
                 << metaData ("ssl_was_in_use") << endl;
 
   m_request.referrer = QString::null;
-  if ( config()->readBoolEntry("SendReferrer", true) &&
-       (m_protocol == "https" || m_protocol == "webdavs" ||
-        metaData ("ssl_was_in_use") != "TRUE" ) )
-  {
-     KURL referrerURL ( metaData("referrer") );
-     if (referrerURL.isValid())
-     {
-        // Sanitize
-        QString protocol = referrerURL.protocol();
-        if (protocol.startsWith("webdav"))
-        {
-           protocol.replace(0, 6, "http");
-           referrerURL.setProtocol(protocol);
-        }
-
-        if (protocol.startsWith("http"))
-        {
-           referrerURL.setRef(QString::null);
-           referrerURL.setUser(QString::null);
-           referrerURL.setPass(QString::null);
-           m_request.referrer = referrerURL.url();
-        }
-     }
-  }
+  if ( config()->readBoolEntry("SendReferrer", true) )
+     m_request.referrer = referrerFor( KURL( metaData("referrer") ), m_request.url,
+                                       config()->readEntry("ReferrerPolicy") );
 
   if ( config()->readBoolEntry("SendLanguageSettings", true) )
   {
