@@ -48,6 +48,8 @@
 #define __PATH_SU "false"
 #endif
 
+#define KDESU_SUDO_PROMPT "kdesu-sudo-password: "
+
 #ifndef __PATH_SUDO
 #define __PATH_SUDO "false"
 #define KDESU_NO_PATH_SUDO
@@ -152,6 +154,10 @@ int SuProcess::exec(const char *password, int check)
 
     QCStringList args;
     if (superUserCommand == "sudo") {
+        // a prompt of our own: sudo's own one varies, and its lecture on
+        // the first use has lines that end with a colon too
+        args += "-p";
+        args += KDESU_SUDO_PROMPT;
         args += "-u";
     }
 
@@ -298,6 +304,7 @@ int SuProcess::ConverseSU(const char *password)
     // kdDebug(900) << k_lineinfo << "ConverseSU starting." << endl;
 
     QCString line;
+    QCString previous;	// the line before, for a prompt split in two reads
     while (true)
     {
         line = readLine();
@@ -335,6 +342,7 @@ int SuProcess::ConverseSU(const char *password)
                         && (more.contains("sudoers") || more.contains("not allowed")))
                         return notallowed;
     
+                    previous = line;
                     line = more;
                     kdDebug(900) << k_lineinfo << "Read line <" << more << ">" << endl;
                 }
@@ -351,7 +359,19 @@ int SuProcess::ConverseSU(const char *password)
                     if (!isspace(line[i]))
                         j++;
                 }
-                if ((colon == 1) && (line[j] == ':')) 
+                bool prompt = (colon == 1) && (line[j] == ':');
+                if (superUserCommand == "sudo")
+                {
+                    // sudo's prompt is ours (-p), possibly in two pieces,
+                    // unless PAM keeps its own; a line of sudo's lecture
+                    // that ends with a colon is none
+                    const QCString ours = QCString(KDESU_SUDO_PROMPT).stripWhiteSpace();
+                    prompt = line.stripWhiteSpace() == ours
+                        || (previous + line).stripWhiteSpace() == ours
+                        || (prompt && (previous + line).lower().contains("password"));
+                }
+                previous = line;
+                if (prompt)
                 {
                     if (password == 0L)
                         return killme;
