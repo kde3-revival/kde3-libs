@@ -194,6 +194,20 @@ int main()
     struct passwd *pw;
     const char* kdesu_lc_all;
 
+    /*
+     * No echo of what kdesu writes to us.  kdesu turns it off on its pty,
+     * but sudo (use_pty, its default since 1.9.14) runs us on a pty of its
+     * own, which kdesu cannot reach: kdesu would read its own answers.
+     */
+    {
+	struct termios tio;
+	if (isatty(0) && tcgetattr(0, &tio) == 0)
+	{
+	    tio.c_lflag &= ~(ECHO | ECHONL);
+	    tcsetattr(0, TCSANOW, &tio);
+	}
+    }
+
     /* Get startup parameters. */
 
     for (i=0; i<P_LAST; i++) 
