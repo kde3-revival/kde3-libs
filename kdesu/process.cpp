@@ -323,7 +323,10 @@ int PtyProcess::exec(const QCString &command, const QCStringList &args)
         return -1;
 
     // Open the pty slave before forking. See SetupTTY()
-    int slave = open(m_TTY, O_RDWR);
+    // O_NOCTTY: the pty must not become the controlling terminal of this
+    // process (a session leader without one), or the child cannot make it
+    // its own, and sudo (which reads the password from /dev/tty) fails
+    int slave = open(m_TTY, O_RDWR | O_NOCTTY);
     if (slave < 0) 
     {
         kdError(900) << k_lineinfo << "Could not open slave pty.\n";
@@ -405,7 +408,7 @@ int PtyProcess::exec(const QCString &command, const QCStringList &args)
 
 int PtyProcess::WaitSlave()
 {
-    int slave = open(m_TTY, O_RDWR);
+    int slave = open(m_TTY, O_RDWR | O_NOCTTY);
     if (slave < 0) 
     {
         kdError(900) << k_lineinfo << "Could not open slave tty.\n";
@@ -443,7 +446,7 @@ int PtyProcess::WaitSlave()
 
 int PtyProcess::enableLocalEcho(bool enable)
 {
-    int slave = open(m_TTY, O_RDWR);
+    int slave = open(m_TTY, O_RDWR | O_NOCTTY);
     if (slave < 0) 
     {
         kdError(900) << k_lineinfo << "Could not open slave tty.\n";
