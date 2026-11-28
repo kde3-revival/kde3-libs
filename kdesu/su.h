@@ -48,8 +48,19 @@ public:
      */
     int checkNeedPassword();
 
+    /**
+     * The command that gives root privileges: "su" (root's password) or
+     * "sudo" (the user's own password).  The entry super-user-command of
+     * the group [super-user-command] of kdeglobals chooses it; without
+     * one, it is sudo for the administrators (the members of the group
+     * wheel, sudo or admin) when sudo is installed, else su (or sudo, if
+     * kdelibs was built with KDE3_KDESU_SUDO_BACKEND).
+     * @since 3.5.10
+     */
+    static QString superUserCommandName();
+
 private:
-    enum SuErrors { error=-1, ok=0, killme=1, notauthorized=2 } ;
+    enum SuErrors { error=-1, ok=0, killme=1, notauthorized=2, notallowed=3 } ;
     int ConverseSU(const char *password);
 
 protected:

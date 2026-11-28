@@ -28,6 +28,8 @@
 
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <grp.h>
+#include <limits.h>
 
 #include <qglobal.h>
 #include <qcstring.h>
@@ -48,6 +50,7 @@
 
 #ifndef __PATH_SUDO
 #define __PATH_SUDO "false"
+#define KDESU_NO_PATH_SUDO
 #endif
 
 SuProcess::SuProcess(const QCString &user, const QCString &command)
@@ -55,13 +58,66 @@ SuProcess::SuProcess(const QCString &user, const QCString &command)
     m_User = user;
     m_Command = command;
 
-    KConfig* config = KGlobal::config();
-    config->setGroup("super-user-command");
-    superUserCommand = config->readEntry("super-user-command", DEFAULT_SUPER_USER_COMMAND);
-    if ( superUserCommand != "sudo" && superUserCommand != "su" ) {
-	kdWarning() << "unknown super user command" << endl;
-	superUserCommand = "su";
+    superUserCommand = superUserCommandName();
+}
+
+// Whether the user is an administrator: a member of the group wheel
+// (Fedora, Arch), sudo (Debian) or admin (older Ubuntu), the groups that
+// the sudoers files of the distributions let run anything as root.
+static bool isAdministrator()
+{
+    static const char *const groups[] = { "wheel", "sudo", "admin" };
+    gid_t admin[3];
+    int nadmin = 0;
+    for (int i = 0; i < 3; i++) {
+        struct group *gr = getgrnam(groups[i]);
+        if (gr)
+            admin[nadmin++] = gr->gr_gid;
     }
+    if (!nadmin)
+        return false;
+
+    // the primary groups too (kdesud runs setgid, so with another egid)
+    long max = sysconf(_SC_NGROUPS_MAX);
+    if (max < 0 || max > 65536)
+        max = 65536;
+    gid_t *list = new gid_t[max + 2];
+    int m = getgroups(max, list);
+    if (m < 0)
+        m = 0;
+    list[m++] = getgid();
+    list[m++] = getegid();
+    bool found = false;
+    for (int i = 0; i < m && !found; i++)
+        for (int j = 0; j < nadmin; j++)
+            if (list[i] == admin[j])
+                found = true;
+    delete[] list;
+    return found;
+}
+
+QString SuProcess::superUserCommandName()
+{
+    KConfig *config = KGlobal::config();
+    KConfigGroupSaver saver(config, "super-user-command");
+    const QString command = config->readEntry("super-user-command");
+    if (command == "su" || command == "sudo")
+        return command;
+    if (!command.isEmpty())
+        kdWarning() << "unknown super user command " << command << endl;
+
+    if (QString::fromLatin1(DEFAULT_SUPER_USER_COMMAND) == "sudo")
+        return "sudo";
+    // (the build host may lack sudo: exec() also looks for it in $PATH)
+#ifdef KDESU_NO_PATH_SUDO
+    const bool haveSudo = !KStandardDirs::findExe("sudo").isEmpty();
+#else
+    const bool haveSudo = ::access(__PATH_SUDO, X_OK) == 0
+                          || !KStandardDirs::findExe("sudo").isEmpty();
+#endif
+    if (haveSudo && isAdministrator())
+        return "sudo";
+    return "su";
 }
 
 
@@ -121,7 +177,11 @@ int SuProcess::exec(const char *password, int check)
     ///    if (::access(__PATH_SU, X_OK) != 0)
     QCString command;
     if (superUserCommand == "sudo") {
+#ifdef KDESU_NO_PATH_SUDO
+        command = "";	// not found by the build: looked for in $PATH
+#else
         command = __PATH_SUDO;
+#endif
     } else {
         command = __PATH_SU;
     }
@@ -149,6 +209,11 @@ int SuProcess::exec(const char *password, int check)
         if (!check)
             kdError(900) << k_lineinfo << "Conversation with " << superUserCommand << " failed\n";
         return ret;
+    }
+    if (ret == notallowed)
+    {
+        kill(m_Pid, SIGKILL);
+        return check ? SuNotAllowed : -1;
     }
     if (check == NeedPassword)
     {
@@ -221,7 +286,8 @@ int SuProcess::exec(const char *password, int check)
 
 /*
 * Conversation with su: feed the password.
-* Return values: -1 = error, 0 = ok, 1 = kill me, 2 not authorized
+* Return values: -1 = error, 0 = ok, 1 = kill me, 2 not authorized,
+* 3 not allowed (sudo: not in the sudoers file)
 */
 
 int SuProcess::ConverseSU(const char *password)
@@ -250,6 +316,11 @@ int SuProcess::ConverseSU(const char *password)
                     unreadLine(line);
                     return ok;
                 }
+                // sudo without a password to ask (cached, NOPASSWD) may
+                // refuse at once
+                if (superUserCommand == "sudo"
+                    && (line.contains("sudoers") || line.contains("not allowed")))
+                    return notallowed;
     
                 while(waitMS(m_Fd,100)>0)
                 {
@@ -260,6 +331,9 @@ int SuProcess::ConverseSU(const char *password)
                     QCString more = readLine();
                     if (more.isEmpty())
                         break;
+                    if (superUserCommand == "sudo"
+                        && (more.contains("sudoers") || more.contains("not allowed")))
+                        return notallowed;
     
                     line = more;
                     kdDebug(900) << k_lineinfo << "Read line <" << more << ">" << endl;
@@ -325,6 +399,11 @@ int SuProcess::ConverseSU(const char *password)
                     unreadLine(line);
                     return ok;
  	        } else if (superUserCommand == "sudo") {
+ 	            // the sudoers file does not let the user ("... is not in
+ 	            // the sudoers file", "Sorry, user ... is not allowed to
+ 	            // execute ...")
+ 	            if (line.contains("sudoers") || line.contains("not allowed"))
+ 	                return notallowed;
  	            // sudo gives a "sorry" line so reaches here
  	            // with the wrong password
  	            return notauthorized;
