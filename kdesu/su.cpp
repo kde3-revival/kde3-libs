@@ -55,6 +55,48 @@
 #define KDESU_NO_PATH_SUDO
 #endif
 
+// Drops the terminal control sequences from what su or sudo writes to the
+// pty: pam_systemd (systemd >= 258) announces the session it opens with an
+// OSC 3008 sequence ("\033]3008;start=...;type=session\033\\"), between the
+// password and kdesu_stub's greeting, and sudo opens a session for each run.
+// A string sequence (OSC, DCS, ...) left open at the end of a piece goes on
+// in the next one: escState is 0 outside, 1 inside one, 2 after an ESC in it.
+static QCString stripControlSequences(const QCString &line, int &escState)
+{
+    QCString out;
+    const uint len = line.length();
+    uint i = 0;
+    while (i < len) {
+        const char c = line[i];
+        if (escState == 2) {
+            // an ESC in a string: ESC \ (ST) ends it
+            escState = c == '\\' ? 0 : 1;
+            i++;
+        } else if (escState == 1) {
+            if (c == '\a')
+                escState = 0;
+            else if (c == '\033')
+                escState = 2;
+            i++;
+        } else if (c == '\033') {
+            const char n = i + 1 < len ? line[i + 1] : '\0';
+            i += 2;
+            if (n == ']' || n == 'P' || n == '_' || n == '^' || n == 'X')
+                escState = 1;
+            else if (n == '[') {
+                // CSI: parameters up to a final byte in 0x40-0x7e
+                while (i < len && (line[i] < 0x40 || line[i] > 0x7e))
+                    i++;
+                i++;
+            }
+        } else {
+            out += c;
+            i++;
+        }
+    }
+    return out;
+}
+
 SuProcess::SuProcess(const QCString &user, const QCString &command)
 {
     m_User = user;
@@ -305,12 +347,21 @@ int SuProcess::ConverseSU(const char *password)
 
     QCString line;
     QCString previous;	// the line before, for a prompt split in two reads
+    int escState = 0;	// see stripControlSequences()
     while (true)
     {
         line = readLine();
         if (line.isNull())
             return ( state == HandleStub ? notauthorized : error);
         kdDebug(900) << k_lineinfo << "Read line <" << line << ">" << endl;
+        // a piece that is only control sequences is no line of output
+        // (an empty line is one: the newline after the password)
+        if (!line.isEmpty())
+        {
+            line = stripControlSequences(line, escState);
+            if (line.isEmpty())
+                continue;
+        }
 
         switch (state) 
         {
@@ -338,6 +389,9 @@ int SuProcess::ConverseSU(const char *password)
                     QCString more = readLine();
                     if (more.isEmpty())
                         break;
+                    more = stripControlSequences(more, escState);
+                    if (more.isEmpty())
+                        continue;
                     if (superUserCommand == "sudo"
                         && (more.contains("sudoers") || more.contains("not allowed")))
                         return notallowed;
