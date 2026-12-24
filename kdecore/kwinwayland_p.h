@@ -172,6 +172,11 @@ private:
         unsigned int states, mask;
     };
     QMap< WId, Pending > pending; // by this application's own WId
+    // this application's own WIds -> the compositor's ids, kept from the
+    // window's hide until kwin_wayland closes it (as an X11 WId stays valid
+    // after an unmap): KWinModule::workArea( exclude ) still excludes it
+    mutable QMap< WId, WId > own;
+    void learnOwn( Window* w );
     void applyPending( Window* w );
 
     wl_display* display;

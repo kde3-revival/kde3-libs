@@ -38,6 +38,9 @@ extern void qt_wl_set_window_hints( WId, int, uint, uint ) __attribute__((weak))
 extern void qt_wl_set_window_strut( WId, const int* ) __attribute__((weak));
 
 #include <qwidget.h>
+#include <qwidgetlist.h>
+#include <qapplication.h>
+#include <unistd.h>
 
 static KWinWaylandBackend* backend = NULL;
 static bool backend_tried = false;
@@ -357,6 +360,7 @@ void KWinWaylandBackend::windowDone( Window* w )
         w->announced = true;
         w->dirty[ 0 ] = w->dirty[ 1 ] = 0;
         list.append( w->id );
+        learnOwn( w );
         applyPending( w );
         emit windowAdded( w->id );
         if( w->hasStrut())
@@ -382,6 +386,13 @@ void KWinWaylandBackend::windowClosed( Window* w )
     const bool had_strut = w->hasStrut();
     kde3_window_v1_destroy( w->proxy );
     all.removeRef( w ); // (deletes it)
+    for( QMap< WId, WId >::Iterator o = own.begin(); o != own.end(); ) {
+        QMap< WId, WId >::Iterator next = o;
+        ++next;
+        if( o.data() == id )
+            own.remove( o );
+        o = next;
+    }
     if( !announced )
         return;
     list.remove( id );
@@ -464,10 +475,14 @@ WId KWinWaylandBackend::toId( WId w ) const
     // one of our own windows, by Qt's id
     if( &qt_wl_window_id != NULL ) {
         uint id = qt_wl_window_id( w );
-        if( id != 0 )
+        if( id != 0 ) {
+            own[ w ] = id;
             return id;
+        }
     }
-    return 0;
+    // hidden, still listed
+    QMap< WId, WId >::ConstIterator o = own.find( w );
+    return o != own.end() ? o.data() : 0;
 }
 
 const KWinWaylandBackend::Window* KWinWaylandBackend::window( WId w ) const
@@ -595,6 +610,22 @@ void KWinWaylandBackend::requestDesktop( WId w, int desktop )
         setDesktop( w, desktop );
     else if( isOwn( w ))
         pending[ w ].desktop = desktop;
+}
+
+// a window listed now: which of our top-levels it is, if one
+void KWinWaylandBackend::learnOwn( Window* w )
+{
+    if( &qt_wl_window_id == NULL || w->pid != getpid())
+        return;
+    QWidgetList* l = QApplication::topLevelWidgets();
+    if( l == NULL )
+        return;
+    for( QWidgetListIt it( *l ); it.current(); ++it )
+        if( qt_wl_window_id( it.current()->winId()) == w->id ) {
+            own[ it.current()->winId() ] = w->id;
+            break;
+        }
+    delete l;
 }
 
 // a window of ours listed now: what was asked before
