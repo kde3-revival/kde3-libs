@@ -583,15 +583,59 @@ void KWin::setShadowSize( WId win, uint percent )
 #endif
 }
 
+#ifdef Q_WS_X11
+/*
+  A window this application has just shown has no WM_STATE until the window
+  manager manages it, so NETWinInfo::setDesktop() takes it for withdrawn and
+  writes _NET_WM_DESKTOP itself.  The window manager reads that property
+  once, when it manages the window: a write that comes after that read is
+  never seen by it, while pagers show the window on the desktop written
+  (KMail's tray icon: show(), then the current desktop).  A request sent
+  after show() reaches the window manager after the window's MapRequest, so
+  it is asked for instead, as for a managed window.
+ */
+static void setDesktopOfWindow( NETWinInfo& info, WId win, int desktop )
+{
+    QWidget* w = QWidget::find( win );
+    if( desktop != 0 && w != NULL && w->isTopLevel() && w->isVisible()
+        && info.mappingState() == NET::Withdrawn ) {
+        static Atom net_wm_desktop = None;
+        static Atom wm_sn = None;
+        if( net_wm_desktop == None ) {
+            char sel[ 32 ];
+            snprintf( sel, sizeof( sel ), "WM_S%d", DefaultScreen( qt_xdisplay()));
+            net_wm_desktop = XInternAtom( qt_xdisplay(), "_NET_WM_DESKTOP", False );
+            wm_sn = XInternAtom( qt_xdisplay(), sel, False );
+        }
+        // (no window manager: nobody to ask, the property is what there is)
+        if( XGetSelectionOwner( qt_xdisplay(), wm_sn ) != None ) {
+            XEvent e;
+            memset( &e, 0, sizeof( e ));
+            e.xclient.type = ClientMessage;
+            e.xclient.message_type = net_wm_desktop;
+            e.xclient.display = qt_xdisplay();
+            e.xclient.window = win;
+            e.xclient.format = 32;
+            e.xclient.data.l[ 0 ] = desktop == NETWinInfo::OnAllDesktops
+                ? long( NETWinInfo::OnAllDesktops ) : long( desktop - 1 );
+            XSendEvent( qt_xdisplay(), qt_xrootwin(), False,
+                SubstructureRedirectMask | SubstructureNotifyMask, &e );
+            return;
+        }
+    }
+    info.setDesktop( desktop );
+}
+#endif
+
 void KWin::setOnAllDesktops( WId win, bool b )
 {
 #ifdef Q_WS_X11
-    NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), NET::WMDesktop );
+    NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), NET::WMDesktop | NET::XAWMState );
     if ( b )
-	info.setDesktop( NETWinInfo::OnAllDesktops );
+	setDesktopOfWindow( info, win, NETWinInfo::OnAllDesktops );
     else if ( info.desktop()  == NETWinInfo::OnAllDesktops ) {
 	NETRootInfo rinfo( qt_xdisplay(), NET::CurrentDesktop );
-	info.setDesktop( rinfo.currentDesktop() );
+	setDesktopOfWindow( info, win, rinfo.currentDesktop() );
     }
 #endif
 }
@@ -599,8 +643,8 @@ void KWin::setOnAllDesktops( WId win, bool b )
 void KWin::setOnDesktop( WId win, int desktop )
 {
 #ifdef Q_WS_X11
-    NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), NET::WMDesktop );
-    info.setDesktop( desktop );
+    NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), NET::WMDesktop | NET::XAWMState );
+    setDesktopOfWindow( info, win, desktop );
 #endif
 }
 
