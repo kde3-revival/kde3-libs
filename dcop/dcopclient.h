@@ -701,6 +701,15 @@ class DCOP_EXPORT DCOPClient : public QObject
   static void emergencyClose();
 
   /**
+    * @internal Called (once the client detached) when the session ends
+    * (dcopserver_shutdown) or the connection to the session bus is lost,
+    * as once when the DCOP server went: KApplication's handler emits
+    * shutDown() and exits.  Without a handler the client only detaches.
+    * @since 3.5.11
+    */
+  static void setServerLostHandler( void (*handler)() );
+
+  /**
     * @internal Do not use.
     *
     * Provides information about the last DCOP call for debugging purposes.
@@ -813,6 +822,8 @@ private slots:
   void processPostedMessagesInternal();
   void asyncReplyReady();
   void eventLoopTimeout();
+  void drainQueue();
+  void detachLost();
 
 public:
   class ReplyStruct;

@@ -1208,7 +1208,9 @@ public:
   int xioErrhandler( Display* );
 
   /**
-   * @internal
+   * @internal The session ended, or the session bus went (DCOP): emits
+   * shutDown() and exits.  (conn: 0, once the ICE connection to the DCOP
+   * server.)
    */
   void iceIOErrorHandler( _IceConn *conn );
 

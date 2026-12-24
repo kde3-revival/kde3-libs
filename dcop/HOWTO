@@ -10,6 +10,36 @@
                            Feb 19, 2001
 
 
+DCOP over D-Bus (KDE 3.5.11):
+-----------------------------
+
+DCOP no longer runs over ICE through a dcopserver: each DCOPClient is a
+connection to the user's D-Bus session bus.  The API, dcopidl and the dcop
+command are the same; what follows about ICE and the DCOP server is
+history.  On the bus:
+
+- an application id is the bus name org.kde.dcop.<session>.<appId>,
+  <session> the display the application runs on (WAYLAND_DISPLAY, else
+  DISPLAY, else "nodisplay"; $DCOPSESSION chooses another one, as
+  dcop --session does), bytes outside [A-Za-z0-9-] escaped as _hh.  Two
+  sessions of a user are kept apart as two DCOP servers kept them;
+- a call is the method Call (Send, Find) of org.kde.DCOP at /org/kde/DCOP:
+  (ay fromApp, ay toApp, ay objId, ay function, ay data, u key), its reply
+  (ay replyType, ay replyData), its failure org.kde.DCOP.Error.Failed;
+- a DCOP signal is the bus signal Signal of org.kde.DCOP at
+  /org/kde/DCOP/<session> (ay fromApp, ay objId, ay signal, ay data); each
+  client keeps its own connections (what the DCOP server did);
+- the pseudo application "DCOPServer" (registerAs, registeredApplications,
+  setNotifications, connectSignal ...) is answered by the client itself;
+- dcopserver only checks the bus (kdeinit starts it); with --suicide it
+  ends the session's daemons once its last DCOP application went, as the
+  DCOP server did; dcopserver_shutdown emits terminateKDE() and then
+  Terminate (org.kde.DCOP, at /org/kde/DCOP/<session>), the end of the
+  session's applications (KApplication: shutDown(), then it exits), as
+  once the end of the DCOP server.
+
+dcop/tests/dcop.sh tests it on a private bus.
+
 Motivation and Background:
 --------------------------
 

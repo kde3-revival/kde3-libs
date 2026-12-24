@@ -120,10 +120,7 @@
 #include <fixx11h.h>
 #endif
 
-#ifndef Q_WS_WIN
-#include <KDE-ICE/ICElib.h>
-#else
-typedef void* IceIOErrorHandler;
+#ifdef Q_WS_WIN
 #include <windows.h>
 //KDE4: remove
 #define Button1Mask (1<<8)
@@ -186,13 +183,11 @@ static int kde_x_errhandler( Display *dpy, XErrorEvent *err )
 
 }
 
-extern "C" {
-static void kde_ice_ioerrorhandler( IceConn conn )
+// the session ended, or the session bus went (DCOP)
+static void kde_dcop_server_lost()
 {
     if(kapp)
-        kapp->iceIOErrorHandler( conn );
-    // else ignore the error for now
-}
+        kapp->iceIOErrorHandler( 0 );
 }
 #endif
 
@@ -211,7 +206,6 @@ public:
   KApplicationPrivate()
     :   actionRestrictions( false ),
 	refCount( 1 ),
-	oldIceIOErrorHandler( 0 ),
 	checkAccelerators( 0 ),
 	overrideStyle( QString::null ),
 	startup_id( "0" ),
@@ -244,7 +238,6 @@ public:
    * (e.g. a file copy for a file manager, or 'compacting folders on exit' for a mail client).
    */
   int refCount;
-  IceIOErrorHandler oldIceIOErrorHandler;
   KCheckAccelerators* checkAccelerators;
   QString overrideStyle;
   QString geometry_arg;
@@ -749,12 +742,8 @@ int KApplication::xErrhandler( Display* dpy, void* err_ )
 
 void KApplication::iceIOErrorHandler( _IceConn *conn )
 {
+    (void) conn;
     emit shutDown();
-
-#ifdef Q_WS_X11
-    if ( d->oldIceIOErrorHandler != NULL )
-      (*d->oldIceIOErrorHandler)( conn );
-#endif
     exit( 1 );
 }
 
@@ -951,7 +940,7 @@ void KApplication::init(bool GUIenabled)
 		    atom_DesktopWindow, atom_DesktopWindow,
 		    32, PropModeReplace, (unsigned char *)&data, 1);
   }
-  d->oldIceIOErrorHandler = IceSetIOErrorHandler( kde_ice_ioerrorhandler );
+  DCOPClient::setServerLostHandler( kde_dcop_server_lost );
 #elif defined(Q_WS_WIN)
   KApplication_init_windows(GUIenabled);
 #else
@@ -1372,8 +1361,8 @@ void KApplication::startKdeinit()
   if( lock.lock( KLockFile::LockNoBlock ) != KLockFile::LockOK ) {
      lock.lock();
      DCOPClient cl;
-     if( cl.attach())
-         return; // whoever held the lock has already started dcopserver
+     if( cl.attach() && cl.isApplicationRegistered( KApplication::launcher()))
+         return; // whoever held the lock has already started kdeinit
   }
   // Try to launch kdeinit.
   QString srv = KStandardDirs::findExe(QString::fromLatin1("kdeinit"));
@@ -1663,9 +1652,8 @@ KApplication::~KApplication()
       XSetErrorHandler( d->oldXErrorHandler );
   if ( d->oldXIOErrorHandler != NULL )
       XSetIOErrorHandler( d->oldXIOErrorHandler );
-  if ( d->oldIceIOErrorHandler != NULL )
-      IceSetIOErrorHandler( d->oldIceIOErrorHandler );
 #endif
+  DCOPClient::setServerLostHandler( 0 );
 
   delete d;
   KApp = 0;
@@ -1844,6 +1832,8 @@ void KApplication::updateUserTimestamp( unsigned long time )
 #if defined Q_WS_X11
     if( isWayland())
         return; // no X user time; xdg-activation tokens would replace it
+    if( !qt_xdisplay())
+        return; // a KApplication without GUI: no X connection
     if( time == 0 )
     { // get current X timestamp
         Window w = XCreateSimpleWindow( qt_xdisplay(), qt_xrootwin(), 0, 0, 1, 1, 0, 0, 0 );
@@ -2653,6 +2643,10 @@ startServiceInternal( const QCString &function,
    QCString replyType;
    QByteArray replyData;
    QCString _launcher = KApplication::launcher();
+   // an application outside a KDE session: its kdeinit (as once when it
+   // found no DCOP server)
+   if (!dcopClient->isApplicationRegistered(_launcher))
+      KApplication::startKdeinit();
    QValueList<QCString> envs;
 #ifdef Q_WS_X11
    if (qt_xdisplay()) {

@@ -384,7 +384,7 @@ Slave* Slave::createSlave( const QString &protocol, const KURL& url, int& error,
     Slave *slave = 0;
 #endif
 
-    // WABA: if the dcopserver is running under another uid we don't ask
+    // WABA: if the DCOP bus is another uid's we don't ask
     // klauncher for a slave, because the slave might have that other uid
     // as well, which might either be a) undesired or b) make it impossible
     // for the slave to connect to the application.
@@ -432,6 +432,10 @@ Slave* Slave::createSlave( const QString &protocol, const KURL& url, int& error,
     stream << protocol << url.host() << socketfile.name();
 
     QCString launcher = KApplication::launcher();
+    // an application outside a KDE session: its kdeinit (as once when it
+    // found no DCOP server)
+    if (!client->isApplicationRegistered(launcher))
+        KApplication::startKdeinit();
     if (!client->call(launcher, launcher, "requestSlave(QString,QString,QString)",
 	    params, replyType, reply)) {
 	error_text = i18n("Cannot talk to klauncher");

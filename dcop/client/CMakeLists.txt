@@ -5,6 +5,8 @@ foreach(_prog dcop dcopfind dcopstart dcopquit)
     LINK
       KDE3Qt::Qt
       DCOP
+      # dcop --list-sessions, --user: the bus
+      PkgConfig::DBUS
   )
 endforeach()
 

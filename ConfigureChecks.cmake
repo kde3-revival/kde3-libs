@@ -355,6 +355,9 @@ if(KDE3_WITH_LIBSECRET)
   endif()
 endif()
 
+# DCOP runs over the session bus (libdbus)
+pkg_check_modules(DBUS REQUIRED IMPORTED_TARGET dbus-1)
+
 # GIO (KSystemTray on Wayland: the icon as a StatusNotifierItem on the
 # session bus; its callbacks need Qt on the GLib event loop)
 option(KDE3_WITH_STATUSNOTIFIER "System tray icons on Wayland as StatusNotifierItems (GIO)" ON)

@@ -27,7 +27,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <grp.h>
 #include <pwd.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <ctype.h>
 #include <stdio.h>
@@ -44,7 +46,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include <qtextstream.h>
 #include <qvariant.h>
 
+#include <dbus/dbus.h>
+
 #include "../dcopclient.h"
+#include "../dcopbus_p.h"
 #include "../dcopref.h"
 #include "../kdatastream.h"
 
@@ -350,21 +355,21 @@ void showHelp( int exitCode = 0 )
 	 << "                  the slower GNU dynamic linkers." << endl
 	 << "                  The '%1' placeholder cannot be used to replace e.g. the" << endl
 	 << "                  program, object or method name." << endl
-	 << "  --user <user>   Connect to the given user's DCOP server. This option will" << endl
-	 << "                  ignore the values of the environment vars $DCOPSERVER and" << endl
-	 << "                  $ICEAUTHORITY, even if they are set." << endl
+	 << "  --user <user>   Call the given user's DCOP applications (another user's" << endl
+	 << "                  only as root)." << endl
 	 << "                  If the user has more than one open session, you must also" << endl
 	 << "                  use one of the --list-sessions, --session or --all-sessions" << endl
 	 << "                  command-line options." << endl
-	 << "  --all-users     Send the same DCOP call to all users with a running DCOP" << endl
-	 << "                  server. Only failed calls to existing DCOP servers will" << endl
-	 << "                  generate an error message. If no DCOP server is available" << endl
-	 << "                  at all, no error will be generated." << endl
+	 << "  --all-users     Send the same DCOP call to all users with a KDE session." << endl
+	 << "                  Only failed calls to existing sessions will generate an" << endl
+	 << "                  error message. If no session is available at all, no" << endl
+	 << "                  error will be generated." << endl
 	 << "  --session <ses> Send to the given KDE session. This option can only be" << endl
 	 << "                  used in combination with the --user option." << endl
 	 << "  --all-sessions  Send to all sessions found. Only works with the --user" << endl
 	 << "                  and --all-users options." << endl
-	 << "  --list-sessions List all active KDE session for a user or all users." << endl
+	 << "  --list-sessions List all active KDE session for a user or all users" << endl
+	 << "                  (a session: the display its applications run on)." << endl
 	 << "  --no-user-time  Don't update the user activity timestamp in the called" << endl
 	 << "                  application (for usage in scripts running" << endl
 	 << "                  in the background)." << endl
@@ -390,83 +395,48 @@ static UserList userList()
 }
 
 /**
- * Return the ICE authority file of a session of @p user.
- * For the current user it is the file DCOP itself uses (the libICE rules:
- * $ICEAUTHORITY, else $XDG_RUNTIME_DIR/ICEauthority, else
- * $HOME/.ICEauthority).  For other users it is /run/user/<uid>/ICEauthority
- * (their XDG_RUNTIME_DIR, set by logind/elogind) when that exists, else
- * ~user/.ICEauthority.
- * Sets @p unreadableDir when the file may be in /run/user/<uid>, but that
- * directory cannot be searched by us (it is private to its owner).
+ * The DCOP sessions on the session bus: the displays its DCOP applications
+ * run on (the names org.kde.dcop.<session>.<application>)
  */
-static QString iceAuthFileForUser( const QString &user, const QString &home,
-                                   bool *unreadableDir )
+QStringList dcopSessionList()
 {
-    *unreadableDir = false;
-    passwd *pw = getpwnam( user.local8Bit() );
-    if( pw && pw->pw_uid == getuid() )
+    QStringList result;
+    DBusConnection *conn = dbus_bus_get_private( DBUS_BUS_SESSION, 0 );
+    if( !conn )
+	return result;
+    dbus_connection_set_exit_on_disconnect( conn, FALSE );
+    DBusMessage *m = dbus_message_new_method_call( DBUS_SERVICE_DBUS, DBUS_PATH_DBUS,
+						   DBUS_INTERFACE_DBUS, "ListNames" );
+    DBusMessage *r = m ? dbus_connection_send_with_reply_and_block( conn, m, 25000, 0 ) : 0;
+    if( m )
+	dbus_message_unref( m );
+    DBusMessageIter i, sub;
+    if( r && dbus_message_iter_init( r, &i ) && dbus_message_iter_get_arg_type( &i ) == DBUS_TYPE_ARRAY )
     {
-	QCString file = DCOPClient::iceauthFile();
-	if( !file.isEmpty() )
-	    return QFile::decodeName( file );
-    }
-    else if( pw )
-    {
-	QString runtimeFile =
-	    QString( "/run/user/%1/ICEauthority" ).arg( pw->pw_uid );
-	// Not QFileInfo::exists(): it cannot tell a missing file from one
-	// in a directory we may not search.
-	struct stat st;
-	if( stat( QFile::encodeName( runtimeFile ), &st ) == 0 )
-	    return runtimeFile;
-	if( errno == EACCES )
+	dbus_message_iter_recurse( &i, &sub );
+	while( dbus_message_iter_get_arg_type( &sub ) == DBUS_TYPE_STRING )
 	{
-	    *unreadableDir = true;
-	    return runtimeFile;
+	    const char *name;
+	    dbus_message_iter_get_basic( &sub, &name );
+	    if( strncmp( name, "org.kde.dcop.", 13 ) == 0 )
+	    {
+		QCString element = name + 13;
+		int dot = element.find( '.' );
+		if( dot > 0 )
+		{
+		    element.truncate( dot );
+		    QString session = QFile::decodeName( unescapeName( element ) );
+		    if( !result.contains( session ) )
+			result.append( session );
+		}
+	    }
+	    dbus_message_iter_next( &sub );
 	}
     }
-    if( home.isEmpty() )
-	return QString::null;
-    return home + "/.ICEauthority";
-}
-
-/**
- * Return a list of available DCOP sessions for the specified user
- * An empty list means no sessions are available, or an error occurred.
- */
-QStringList dcopSessionList( const QString &user, const QString &home )
-{
-    if( home.isEmpty() )
-    {
-	cerr_ << "WARNING: Cannot determine home directory for user "
-	     << user << "!" << endl
-	     << "Please check permissions or set the $DCOPSERVER variable manually before" << endl
-	     << "calling dcop." << endl;
-	return QStringList();
-    }
-
-    QStringList result;
-    QFileInfo dirInfo( home );
-    if( !dirInfo.exists() || !dirInfo.isReadable() )
-	return result;
-
-    QDir d( home );
-    d.setFilter( QDir::Files | QDir::Hidden | QDir::NoSymLinks );
-    d.setNameFilter( ".DCOPserver*" );
-
-    const QFileInfoList *list = d.entryInfoList();
-    if( !list )
-	return result;
-
-    QFileInfoListIterator it( *list );
-    QFileInfo *fi;
-
-    while ( ( fi = it.current() ) != 0 )
-    {
-	if( fi->isReadable() )
-	    result.append( fi->fileName() );
-	++it;
-    }
+    if( r )
+	dbus_message_unref( r );
+    dbus_connection_close( conn );
+    dbus_connection_unref( conn );
     return result;
 }
 
@@ -550,26 +520,78 @@ int runDCOP( QCStringList args, UserList users, Session session,
     bool firstRun = true;
     UserList::Iterator it;
     QStringList sessions;
-    bool presetDCOPServer = false;
-//    char *dcopStr = 0L;
-    QString dcopServer;
 
     for( it = users.begin(); it != users.end() || firstRun; ++it )
     {
 	firstRun = false;
 
-	//cout_ << "Iterating '" << it.key() << "'" << endl;
+	// DCOP is the user's session bus: another user's as that user, in a
+	// child process (root only)
+	pid_t child = -1;
+	if( !users.isEmpty() )
+	{
+	    passwd *pw = getpwnam( QFile::encodeName( it.key() ) );
+	    if( !pw )
+		continue;
+	    if( pw->pw_uid != getuid() )
+	    {
+		if( getuid() != 0 )
+		{
+		    if( users.count() > 1 )
+			continue;
+		    cerr_ << "ERROR: Only root can reach the DCOP applications of user "
+			  << it.key() << "!" << endl;
+		    exit( -1 );
+		}
+		QCString runtime;
+		runtime.sprintf( "/run/user/%d", (int) pw->pw_uid );
+		struct stat st;
+		if( stat( runtime.data(), &st ) != 0 )
+		{
+		    if( users.count() <= 1 && session == QuerySessions )
+			cout_ << "No active sessions for user " << it.key() << endl;
+		    else if( users.count() <= 1 )
+		    {
+			cerr_ << "ERROR: No active KDE sessions!" << endl;
+			exit( -1 );
+		    }
+		    continue;
+		}
+		cout_.device()->flush();
+		child = fork();
+		if( child < 0 )
+		    continue;
+		if( child > 0 )
+		{
+		    int status = 0;
+		    while( waitpid( child, &status, 0 ) < 0 && errno == EINTR )
+			;
+		    if( WIFEXITED( status ) && WEXITSTATUS( status ) != 255 )
+			retval = QMAX( retval, WEXITSTATUS( status ) );
+		    else if( users.count() <= 1 )
+			exit( -1 );
+		    continue;
+		}
+		if( initgroups( pw->pw_name, pw->pw_gid ) != 0 || setgid( pw->pw_gid ) != 0
+		    || setuid( pw->pw_uid ) != 0 )
+		    _exit( 255 );
+		setenv( "HOME", pw->pw_dir, 1 );
+		setenv( "XDG_RUNTIME_DIR", runtime.data(), 1 );
+		setenv( "DBUS_SESSION_BUS_ADDRESS", ( "unix:path=" + runtime + "/bus" ).data(), 1 );
+		unsetenv( "DCOPSERVER" );
+	    }
+	}
 
 	if( session == QuerySessions )
 	{
-	    QStringList sessions = dcopSessionList( it.key(), it.data() );
+	    QStringList sessions = dcopSessionList();
 	    if( sessions.isEmpty() )
 	    {
 		if( users.count() <= 1 )
 		{
 		    cout_ << "No active sessions";
 		    if( !( *it ).isEmpty() )
-			cout_ << " for user " << *it;
+			cout_ << " for user " << it.key();
 		    cout_ << endl;
 		}
 	    }
@@ -577,7 +599,7 @@ int runDCOP( QCStringList args, UserList users, Session session,
 	    {
 		cout_ << "Active sessions ";
 		if( !( *it ).isEmpty() )
-		    cout_ << "for user " << *it << " ";
+		    cout_ << "for user " << it.key() << " ";
 		cout_ << ":" << endl;
 
 		QStringList::Iterator sIt = sessions.begin();
@@ -586,30 +608,27 @@ int runDCOP( QCStringList args, UserList users, Session session,
 
 		cout_ << endl;
 	    }
+	    if( child == 0 )
+	    {
+		cout_.device()->flush();
+		_exit( 0 );
+	    }
 	    continue;
 	}
 
-	if( getenv( "DCOPSERVER" ) )
+	if( !users.isEmpty() )
 	{
-	    sessions.append( getenv( "DCOPSERVER" ) );
-	    presetDCOPServer = true;
-	}
-
-	if( users.count() > 1 || ( users.count() == 1 &&
-	    ( getenv( "DCOPSERVER" ) == 0 /*&& getenv( "DISPLAY" ) == 0*/ ) ) )
-	{
-	    sessions = dcopSessionList( it.key(), it.data() );
+	    sessions = dcopSessionList();
 	    if( sessions.isEmpty() )
 	    {
 		if( users.count() > 1 )
-		    continue;
-		else
 		{
-		    cerr_ << "ERROR: No active KDE sessions!" << endl
-			 << "If you are sure there is one, please set the $DCOPSERVER variable manually" << endl
-			 << "before calling dcop." << endl;
-		    exit( -1 );
+		    if( child == 0 )
+			_exit( 0 );
+		    continue;
 		}
+		cerr_ << "ERROR: No active KDE sessions!" << endl;
+		exit( child == 0 ? 255 : -1 );
 	    }
 	    else if( !sessionName.isEmpty() )
 	    {
@@ -621,7 +640,7 @@ int runDCOP( QCStringList args, UserList users, Session session,
 		else
 		{
 		    cerr_ << "ERROR: The specified session doesn't exist!" << endl;
-		    exit( -1 );
+		    exit( child == 0 ? 255 : -1 );
 		}
 	    }
 	    else if( sessions.count() > 1 && session != AllSessions )
@@ -629,64 +648,7 @@ int runDCOP( QCStringList args, UserList users, Session session,
 		cerr_ << "ERROR: Multiple available KDE sessions!" << endl
 		     << "Please specify the correct session to use with --session or use the" << endl
 		     << "--all-sessions option to broadcast to all sessions." << endl;
-		exit( -1 );
-	    }
-	}
-
-	if( users.count() > 1 || ( users.count() == 1 &&
-	    ( getenv( "ICEAUTHORITY" ) == 0 || getenv( "DISPLAY" ) == 0 ) ) )
-	{
-	    // Check for ICE authority file and if the file can be read by us
-	    bool unreadableDir;
-	    QString iceFile = iceAuthFileForUser( it.key(), it.data(),
-						  &unreadableDir );
-	    QFileInfo fi( iceFile );
-	    if( iceFile.isEmpty() )
-	    {
-		cerr_ << "WARNING: Cannot determine home directory for user "
-		     << it.key() << "!" << endl
-		     << "Please check permissions or set the $ICEAUTHORITY variable manually before" << endl
-		     << "calling dcop." << endl;
-	    }
-	    else if( unreadableDir )
-	    {
-		// Not ~user/.ICEauthority: a session with a runtime
-		// directory does not use it, it would only be stale.
-		cerr_ << "WARNING: The ICE authority file of user " << it.key()
-		     << " is " << iceFile << " if the session has" << endl
-		     << "a runtime directory, which only that user can read." << endl
-		     << "Please run dcop as root or as " << it.key()
-		     << ", or set the $ICEAUTHORITY variable manually before" << endl
-		     << "calling dcop." << endl;
-	    }
-	    else if( fi.exists() )
-	    {
-		if( fi.isReadable() )
-		{
-		    char *envStr = strdup( ( "ICEAUTHORITY=" + iceFile ).ascii() );
-		    putenv( envStr );
-		    //cerr_ << "ice: " << envStr << endl;
-		}
-		else
-		{
-		    cerr_ << "WARNING: ICE authority file " << iceFile
-			 << " is not readable by you!" << endl
-			 << "Please check permissions or set the $ICEAUTHORITY variable manually before" << endl
-			 << "calling dcop." << endl;
-		}
-	    }
-	    else
-	    {
-		if( users.count() > 1 )
-		    continue;
-		else
-		{
-		    cerr_ << "WARNING: Cannot find ICE authority file "
-		         << iceFile << "!" << endl
-			 << "Please check permissions or set the $ICEAUTHORITY"
-			 << " variable manually before" << endl
-			 << "calling dcop." << endl;
-		}
+		exit( child == 0 ? 255 : -1 );
 	    }
 	}
 
@@ -697,37 +659,14 @@ int runDCOP( QCStringList args, UserList users, Session session,
 	QStringList::Iterator sIt = sessions.begin();
 	for( ; sIt != sessions.end() || users.isEmpty(); ++sIt )
 	{
-	    if( !presetDCOPServer && !users.isEmpty() )
-	    {
-		QString dcopFile = it.data() + "/" + *sIt;
-		QFile f( dcopFile );
-		if( !f.open( IO_ReadOnly ) )
-		{
-		    cerr_ << "Can't open " << dcopFile << " for reading!" << endl;
-		    exit( -1 );
-		}
-
-		QStringList l( QStringList::split( '\n', f.readAll() ) );
-		dcopServer = l.first();
-
-		if( dcopServer.isEmpty() )
-		{
-		    cerr_ << "WARNING: Unable to determine DCOP server for session "
-			 << *sIt << "!" << endl
-			 << "Please check permissions or set the $DCOPSERVER variable manually before" << endl
-			 << "calling dcop." << endl;
-		    exit( -1 );
-		}
-	    }
-
+	    if( !users.isEmpty() )
+		setenv( "DCOPSESSION", QFile::encodeName( *sIt ), 1 );
 	    delete client;
 	    client = new DCOPClient;
-	    if( !dcopServer.isEmpty() )
-		client->setServerAddress( dcopServer.ascii() );
 	    bool success = client->attach();
 	    if( !success )
 	    {
-		cerr_ << "ERROR: Couldn't attach to DCOP server!" << endl;
+		cerr_ << "ERROR: Couldn't attach to the session bus!" << endl;
 		retval = QMAX( retval, 1 );
 		if( users.isEmpty() )
 		    break;
@@ -797,6 +736,12 @@ int runDCOP( QCStringList args, UserList users, Session session,
 	    // Another sIt++ would make the loop infinite...
 	    if( users.isEmpty() )
 		break;
+	}
+
+	if( child == 0 )
+	{
+	    cout_.device()->flush();
+	    _exit( retval );
 	}
 
 	// Another it++ would make the loop infinite...

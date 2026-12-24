@@ -52,7 +52,6 @@ public:
    KHostName();
 
    void changeX();
-   void changeDcop();
    void changeStdDirs(const QCString &type);
    void changeSessionManager();
 
@@ -172,126 +171,6 @@ void KHostName::changeX()
    }
 }
 
-void KHostName::changeDcop()
-{
-   QCString origFNameOld = DCOPClient::dcopServerFileOld(oldName);
-   QCString fname = DCOPClient::dcopServerFile(oldName);
-   QCString origFName = fname;
-   FILE *dcopFile = fopen(fname.data(), "r");
-   if (!dcopFile)
-   {
-      fprintf(stderr, "Warning: Can't open '%s' for reading.\n", fname.data());
-      return;
-   }
-
-   QCString line1, line2;
-   {
-     char buf[1024+1];
-     line1 = fgets(buf, 1024, dcopFile);
-     if (line1.length())
-            line1.truncate(line1.length()-1); // Strip LF.
-
-     line2 = fgets(buf, 1024, dcopFile);
-     if (line2.length())
-            line2.truncate(line2.length()-1); // Strip LF.
-   }
-   fclose(dcopFile);
-
-   QCString oldNetId = line1;
-
-   // Edit the ICE authority file DCOP uses, not iceauth's default one.
-   QString iceauth = "iceauth";
-   QCString authFile = DCOPClient::iceauthFile();
-   if (!authFile.isEmpty())
-      iceauth += " -f "+KProcess::quote(QFile::decodeName(authFile));
-
-   if (!newName.isEmpty())
-   {
-      int i = line1.findRev(':');
-      if (i == -1)
-      {
-         fprintf(stderr, "Warning: File '%s' has unexpected format.\n", fname.data());
-         return;
-      }
-      line1 = "local/"+newName+line1.mid(i);
-      QCString newNetId = line1;
-      fname = DCOPClient::dcopServerFile(newName);
-      unlink(fname.data());
-      dcopFile = fopen(fname.data(), "w");
-      if (!dcopFile)
-      {
-         fprintf(stderr, "Warning: Can't open '%s' for writing.\n", fname.data());
-         return;
-      }
-
-      fputs(line1.data(), dcopFile);
-      fputc('\n', dcopFile);
-      fputs(line2.data(), dcopFile);
-      fputc('\n', dcopFile);
-
-      fclose(dcopFile);
-
-      QCString compatLink = DCOPClient::dcopServerFileOld(newName);
-      ::symlink(fname.data(), compatLink.data()); // Compatibility link
-
-      // Update the ICE authority file
-      QString cmd = iceauth+" list "+KProcess::quote("netid="+oldNetId);
-      FILE *iceFile = popen(QFile::encodeName(cmd), "r");
-      if (!iceFile)
-      {
-         fprintf(stderr, "Warning: Can't run iceauth.\n");
-         return;   
-      }
-      QCStringList lines;
-      {
-         char buf[1024+1];
-         while (!feof(iceFile))
-         {
-            QCString line = fgets(buf, 1024, iceFile);
-            if (line.length())
-               line.truncate(line.length()-1); // Strip LF.
-            if (!line.isEmpty())
-               lines.append(line);
-         }
-      }
-      pclose(iceFile);
-
-      for(QCStringList::ConstIterator it = lines.begin();
-         it != lines.end(); ++it)
-      {
-         QCStringList entries = split(*it);
-         if (entries.count() != 5)
-            continue;
-
-         QCString protName = entries[0];
-         QCString netId = entries[2];
-         QCString authName = entries[3];
-         QCString authKey = entries[4];
-         if (netId != oldNetId)
-            continue;
-
-         cmd = iceauth+" add ";
-         cmd += KProcess::quote(protName);
-         cmd += " '' ";
-         cmd += KProcess::quote(newNetId);
-         cmd += " ";
-         cmd += KProcess::quote(authName);
-         cmd += " ";
-         cmd += KProcess::quote(authKey);
-         system(QFile::encodeName(cmd));
-      }
-   }
-
-   // Remove old entries
-   {
-      QString cmd = iceauth+" remove "+KProcess::quote("netid="+oldNetId);
-      system(QFile::encodeName(cmd));
-      unlink(origFName.data());
-      origFName = DCOPClient::dcopServerFileOld(oldName); // Compatibility link
-      unlink(origFName.data());
-   }
-}
-
 void KHostName::changeStdDirs(const QCString &type)
 {
    // We make links to the old dirs cause we can't delete the old dirs.
@@ -377,7 +256,7 @@ int main(int argc, char **argv)
    if(!getenv("XAUTHLOCALHOSTNAME"))
        hn.changeX();
 
-   hn.changeDcop();
+   // (DCOP: the session bus, no host name in it)
    hn.changeStdDirs("socket");
    hn.changeStdDirs("tmp");
    hn.changeSessionManager();

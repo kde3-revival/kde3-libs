@@ -1,5 +1,3 @@
-add_subdirectory(KDE-ICE)
-
 configure_file(dcop-path.h.cmake "${CMAKE_CURRENT_BINARY_DIR}/dcop-path.h" @ONLY)
 
 # KDE_OPTIONS = qtonly
@@ -16,26 +14,27 @@ kde3_add_library(DCOP SHARED
     KDE3Qt::Qt
     kdemacros
   LINK_PRIVATE
-    kICE
+    PkgConfig::DBUS
 )
 # all_includes: -I$(top_srcdir)/dcop
 target_include_directories(DCOP PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>")
 
+# DCOP runs over the session bus: what is left of the DCOP server
 kde3_add_kdeinit_executable(dcopserver
   SOURCES
     dcopserver.cpp
-    dcopsignals.cpp
-  MOC
-    dcopserver.h
   LINK
-    DCOP
+    KDE3Qt::Qt
+    kdemacros
+    PkgConfig::DBUS
 )
 
 kde3_add_executable(dcopserver_shutdown
   SOURCES
-    dcopserver_shutdown.c
+    dcopserver_shutdown.cpp
   LINK
-    DCOP
+    KDE3Qt::Qt
+    PkgConfig::DBUS
 )
 
 install(FILES
@@ -51,3 +50,4 @@ add_subdirectory(dcopidl)
 add_subdirectory(dcopidlng)
 add_subdirectory(dcopidl2cpp)
 add_subdirectory(client)
+add_subdirectory(tests)

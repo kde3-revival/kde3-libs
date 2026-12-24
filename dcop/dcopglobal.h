@@ -24,11 +24,6 @@
 #define DCOPGLOBAL_H "$Id: dcopglobal.h 423060 2005-06-07 10:49:14Z staniek $"
 
 
-#define DCOPVendorString "KDE"
-#define DCOPReleaseString "2.0"
-#define DCOPVersionMajor 2
-#define DCOPVersionMinor 0
-
 #define DCOPSend 1
 #define DCOPCall 2
 #define DCOPReply 3
@@ -36,49 +31,5 @@
 #define DCOPReplyWait 5
 #define DCOPReplyDelayed 6
 #define DCOPFind 7
-
-#define INT32 QINT32
-#ifdef Q_WS_X11
-#include <X11/Xlib.h>
-#include <X11/Xmd.h>
-#endif
-#include <KDE-ICE/ICElib.h>
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-#include <KDE-ICE/ICEutil.h>
-#include <KDE-ICE/ICEmsg.h>
-#include <KDE-ICE/ICEproto.h>
-
-#ifdef __cplusplus
-}
-#endif
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-extern IcePoAuthStatus _kde_IcePoMagicCookie1Proc (IceConn, void **, int, int, int, void *, int *, void **, char **);
-extern IcePaAuthStatus _kde_IcePaMagicCookie1Proc (IceConn, void **, int, int, void *, int *, void **, char **);
-#ifdef __cplusplus
-}
-#endif
-/* these 4 below are static, otherwise build with --disable-shared will fail */
-static IcePoAuthProc DCOPClientAuthProcs[] = {_kde_IcePoMagicCookie1Proc};
-static IcePaAuthProc DCOPServerAuthProcs[] = {_kde_IcePaMagicCookie1Proc};
-static int DCOPAuthCount = 1;
-static const char *DCOPAuthNames[] = {"MIT-MAGIC-COOKIE-1"};
-
-/**
- * @internal
- */
-struct DCOPMsg {
-  CARD8 majorOpcode;
-  CARD8 minorOpcode;
-  CARD8 data[2];
-  CARD32 length B32;
-  CARD32 key;
-};
 
 #endif
