@@ -232,6 +232,8 @@
 #cmakedefine HAVE_LIBSECRET 1
 /* Define if you have xkbcommon (KKeyServer on Wayland) */
 #cmakedefine HAVE_XKBCOMMON 1
+/* Define if KWin and KWinModule speak kde3-shell on kwin_wayland */
+#cmakedefine HAVE_WAYLAND_CLIENT 1
 /* Defines if your system has the libart library */
 #cmakedefine HAVE_LIBART 1
 /* Define if SVG icons are rendered with librsvg */

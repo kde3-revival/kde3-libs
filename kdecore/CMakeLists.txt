@@ -179,6 +179,29 @@ if(HAVE_XKBCOMMON)
   target_link_libraries(kdecore PRIVATE PkgConfig::XKBCOMMON)
 endif()
 
+if(HAVE_WAYLAND_CLIENT)
+  # kde3-shell's client code (its kde3_shell_v1 refers to xdg_toplevel);
+  # the interfaces stay hidden inside kdecore, Qt has its own copies
+  set(_kdecore_wl_code "")
+  foreach(_xml "${CMAKE_CURRENT_SOURCE_DIR}/protocols/kde3-shell-v1.xml"
+               "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml")
+    get_filename_component(_name "${_xml}" NAME_WE)
+    add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${_name}-protocol.c"
+      COMMAND ${WAYLAND_SCANNER_EXECUTABLE} private-code "${_xml}" "${CMAKE_CURRENT_BINARY_DIR}/${_name}-protocol.c"
+      DEPENDS "${_xml}" VERBATIM)
+    list(APPEND _kdecore_wl_code "${CMAKE_CURRENT_BINARY_DIR}/${_name}-protocol.c")
+  endforeach()
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/kde3-shell-v1-client-protocol.h"
+    COMMAND ${WAYLAND_SCANNER_EXECUTABLE} client-header "${CMAKE_CURRENT_SOURCE_DIR}/protocols/kde3-shell-v1.xml"
+      "${CMAKE_CURRENT_BINARY_DIR}/kde3-shell-v1-client-protocol.h"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/protocols/kde3-shell-v1.xml" VERBATIM)
+  set_source_files_properties(${_kdecore_wl_code} PROPERTIES COMPILE_OPTIONS "-fvisibility=hidden")
+  target_sources(kdecore PRIVATE kwinwayland.cpp ${_kdecore_wl_code}
+    "${CMAKE_CURRENT_BINARY_DIR}/kde3-shell-v1-client-protocol.h")
+  kde3_moc(kdecore INCLUDED kwinwayland_p.h)
+  target_link_libraries(kdecore PRIVATE PkgConfig::WAYLAND_CLIENT)
+endif()
+
 if(HAVE_LIBRSVG)
   target_sources(kdecore PRIVATE ksvgiconrender.cpp)
   target_link_libraries(kdecore PRIVATE PkgConfig::LIBRSVG)

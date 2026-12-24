@@ -33,6 +33,10 @@
 #include <klocale.h>
 #include <dcopclient.h>
 #include "netwm.h"
+#include "config.h"
+#ifdef HAVE_WAYLAND_CLIENT
+#include "kwinwayland_p.h"
+#endif
 
 static KWinModulePrivate* static_d = 0;
 
@@ -125,8 +129,17 @@ KWinModule::KWinModule( QObject* parent, int what )
     init(what);
 }
 
-// Wayland (KApplication::isWayland()): no X root window to read, the module
-// is empty (d == NULL): no windows, one desktop, the whole screen as work area
+// Wayland (KApplication::isWayland()): no X root window to read (d == NULL).
+// On kwin_wayland the windows and the desktops come from kde3_wm_v1
+// (KWinWaylandBackend); elsewhere the module is empty: no windows, one
+// desktop, the whole screen as work area
+#ifdef HAVE_WAYLAND_CLIENT
+#define KWINMODULE_WAYLAND( statement ) \
+    if( KWinWaylandBackend* wl = KWinWaylandBackend::self()) { statement }
+#else
+#define KWINMODULE_WAYLAND( statement )
+#endif
+
 static const QValueList<WId>& kwinmodule_no_windows()
 {
     static QValueList<WId>* none = NULL;
@@ -139,6 +152,22 @@ void KWinModule::init(int what)
 {
     if ( KApplication::isWayland() ) {
         d = NULL;
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self()) {
+            connect( wl, SIGNAL( windowAdded( WId )), SIGNAL( windowAdded( WId )));
+            connect( wl, SIGNAL( windowRemoved( WId )), SIGNAL( windowRemoved( WId )));
+            connect( wl, SIGNAL( windowChanged( WId )), SIGNAL( windowChanged( WId )));
+            connect( wl, SIGNAL( windowChanged( WId, unsigned int )),
+                SIGNAL( windowChanged( WId, unsigned int )));
+            connect( wl, SIGNAL( windowChanged( WId, const unsigned long* )),
+                SIGNAL( windowChanged( WId, const unsigned long* )));
+            connect( wl, SIGNAL( activeWindowChanged( WId )), SIGNAL( activeWindowChanged( WId )));
+            connect( wl, SIGNAL( currentDesktopChanged( int )), SIGNAL( currentDesktopChanged( int )));
+            connect( wl, SIGNAL( numberOfDesktopsChanged( int )), SIGNAL( numberOfDesktopsChanged( int )));
+            connect( wl, SIGNAL( desktopNamesChanged()), SIGNAL( desktopNamesChanged()));
+            connect( wl, SIGNAL( stackingOrderChanged()), SIGNAL( stackingOrderChanged()));
+        }
+#endif
         return;
     }
     if (what >= INFO_WINDOWS)
@@ -177,23 +206,29 @@ KWinModule::~KWinModule()
 
 const QValueList<WId>& KWinModule::windows() const
 {
-    if ( !d )
+    if ( !d ) {
+        KWINMODULE_WAYLAND( return wl->windows(); )
         return kwinmodule_no_windows();
+    }
     return d->windows;
 }
 
 const QValueList<WId>& KWinModule::stackingOrder() const
 {
-    if ( !d )
+    if ( !d ) {
+        KWINMODULE_WAYLAND( return wl->stackingOrder(); )
         return kwinmodule_no_windows();
+    }
     return d->stackingOrder;
 }
 
 
 bool KWinModule::hasWId(WId w) const
 {
-    if ( !d )
+    if ( !d ) {
+        KWINMODULE_WAYLAND( return wl->windows().findIndex( w ) != -1; )
         return false;
+    }
     return d->windows.findIndex( w ) != -1;
 }
 
@@ -374,15 +409,19 @@ void KWinModulePrivate::removeSystemTrayWin(Window w)
 
 int KWinModule::currentDesktop() const
 {
-    if ( !d )
+    if ( !d ) {
+        KWINMODULE_WAYLAND( return wl->currentDesktop(); )
         return 1;
+    }
     return d->currentDesktop();
 }
 
 int KWinModule::numberOfDesktops() const
 {
-    if ( !d )
+    if ( !d ) {
+        KWINMODULE_WAYLAND( return wl->numberOfDesktops(); )
         return 1;
+    }
     return d->numberOfDesktops();
 }
 
@@ -402,8 +441,10 @@ QPoint KWinModule::currentViewport(int desktop) const
 
 WId KWinModule::activeWindow() const
 {
-    if ( !d )
+    if ( !d ) {
+        KWINMODULE_WAYLAND( return wl->activeWindow(); )
         return 0;
+    }
     return d->activeWindow();
 }
 
@@ -490,8 +531,11 @@ void KWinModule::connectNotify( const char* signal )
 
 QString KWinModule::desktopName( int desktop ) const
 {
-    if ( !d )
+    if ( !d ) {
+        KWINMODULE_WAYLAND( return wl->desktopName( desktop > 0 && desktop <= wl->numberOfDesktops()
+                ? desktop : wl->currentDesktop()); )
         return i18n("Desktop %1").arg( desktop );
+    }
     const char* name = d->desktopName( (desktop > 0 && desktop <= (int) d->numberOfDesktops() ) ? desktop : currentDesktop() );
     if ( name && name[0] )
 	return QString::fromUtf8( name );
@@ -500,8 +544,11 @@ QString KWinModule::desktopName( int desktop ) const
 
 void KWinModule::setDesktopName( int desktop, const QString& name )
 {
-    if ( !d )
+    if ( !d ) {
+        KWINMODULE_WAYLAND( wl->setDesktopName( desktop > 0 && desktop <= wl->numberOfDesktops()
+                ? desktop : wl->currentDesktop(), name ); )
         return;
+    }
     if (desktop <= 0 || desktop > (int) d->numberOfDesktops() )
 	desktop = currentDesktop();
     d->setDesktopName( desktop, name.utf8().data() );

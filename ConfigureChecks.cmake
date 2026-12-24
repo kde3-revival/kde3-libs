@@ -363,6 +363,19 @@ if(KDE3_WITH_XKBCOMMON)
   endif()
 endif()
 
+# wayland-client (KWin and KWinModule on kwin_wayland: kde3-shell's
+# kde3_wm_v1, the window list and the desktops for taskbars and pagers)
+option(KDE3_WITH_WAYLAND "KWin and KWinModule on kwin_wayland (kde3-shell)" ON)
+if(KDE3_WITH_WAYLAND)
+  pkg_check_modules(WAYLAND_CLIENT IMPORTED_TARGET wayland-client)
+  pkg_check_modules(WAYLAND_PROTOCOLS wayland-protocols)
+  find_program(WAYLAND_SCANNER_EXECUTABLE wayland-scanner)
+  if(WAYLAND_CLIENT_FOUND AND WAYLAND_PROTOCOLS_FOUND AND WAYLAND_SCANNER_EXECUTABLE)
+    pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+    set(HAVE_WAYLAND_CLIENT 1)
+  endif()
+endif()
+
 # libart (svgicons): not ported, libart_lgpl is not available any more
 set(HAVE_LIBART "")
 

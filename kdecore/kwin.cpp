@@ -54,6 +54,10 @@
 #include <X11/Xutil.h>
 
 #include "netwm.h"
+#ifdef HAVE_WAYLAND_CLIENT
+#include "kwinwayland_p.h"
+#include "kde3-shell-v1-client-protocol.h"
+#endif
 
 static bool atoms_created = false;
 extern Atom qt_wm_protocols;
@@ -245,6 +249,11 @@ void KWin::setSystemTrayWindowFor( WId trayWin, WId forWin )
 void KWin::activateWindow( WId win, long time )
 {
 #ifdef Q_WS_X11
+#ifdef HAVE_WAYLAND_CLIENT
+    if( KApplication::isWayland())
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->activate( win );
+#endif
     if( !KApplication::isWayland() ) {
         NETRootInfo info( qt_xdisplay(), 0 );
         if( time == 0 )
@@ -259,6 +268,11 @@ void KWin::activateWindow( WId win, long time )
 void KWin::forceActiveWindow( WId win, long time )
 {
 #ifdef Q_WS_X11
+#ifdef HAVE_WAYLAND_CLIENT
+    if( KApplication::isWayland())
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->activate( win );
+#endif
     if( !KApplication::isWayland() ) {
         NETRootInfo info( qt_xdisplay(), 0 );
         if( time == 0 )
@@ -272,6 +286,11 @@ void KWin::forceActiveWindow( WId win, long time )
 void KWin::setActiveWindow( WId win )
 {
 #ifdef Q_WS_X11
+#ifdef HAVE_WAYLAND_CLIENT
+    if( KApplication::isWayland())
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->activate( win );
+#endif
     if( !KApplication::isWayland() ) {
         NETRootInfo info( qt_xdisplay(), 0 );
         info.setActiveWindow( win, NET::FromUnknown, 0, 0 );
@@ -283,8 +302,13 @@ void KWin::setActiveWindow( WId win )
 void KWin::demandAttention( WId win, bool set )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->requestStates( win, set ? NET::DemandsAttention : 0, NET::DemandsAttention );
+#endif
         return;
+    }
     NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), 0 );
     info.setState( set ? NET::DemandsAttention : 0, NET::DemandsAttention );
 #endif
@@ -309,8 +333,14 @@ KWin::WindowInfo KWin::windowInfo( WId win, unsigned long properties, unsigned l
 WId KWin::transientFor( WId win )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            if( const KWinWaylandBackend::Window* w = wl->window( win ))
+                return w->transientFor;
+#endif
         return None;
+    }
     KXErrorHandler handler; // ignore badwindow
     Window transient_for = None;
     if( XGetTransientForHint( qt_xdisplay(), win, &transient_for ))
@@ -381,6 +411,21 @@ KWin::Info KWin::info( WId win )
         w.desktop = NET::OnAllDesktops;
         w.onAllDesktops = true;
         w.pid = 0;
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            if( const KWinWaylandBackend::Window* ww = wl->window( win )) {
+                w.win = ww->id;
+                w.state = KWinWaylandBackend::netState( ww->states );
+                w.mappingState = ( ww->states & KDE3_TOPLEVEL_V1_STATE_SHOWN ) ? NET::Visible : NET::Iconic;
+                w.windowType = KWinWaylandBackend::netType( ww->type );
+                w.desktop = ww->desktop == -1 ? int( NET::OnAllDesktops ) : ww->desktop;
+                w.onAllDesktops = ww->desktop == -1;
+                w.pid = ww->pid;
+                w.name = w.visibleName = ww->title;
+                w.geometry = ww->geometry;
+                w.frameGeometry = ww->frame;
+            }
+#endif
         return w;
     }
     NETWinInfo inf( qt_xdisplay(), win, qt_xrootwin(),
@@ -438,8 +483,17 @@ QPixmap KWin::icon( WId win, int width, int height, bool scale, int flags )
 #endif
     QPixmap result;
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
-        flags &= XApp;
+    QCString wl_app_id;
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            if( const KWinWaylandBackend::Window* w = wl->window( win ))
+                wl_app_id = w->appId;
+#endif
+        flags &= XApp | ClassHint;
+        if( wl_app_id.isEmpty())
+            flags &= XApp;
+    }
     if( flags & NETWM ) {
         NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), NET::WMIcon );
         NETIcon ni = info.icon( width, height );
@@ -517,7 +571,19 @@ QPixmap KWin::icon( WId win, int width, int height, bool scale, int flags )
         if( result.isNull() ) {
 
 	    XClassHint	hint;
-	    if( XGetClassHint( qt_xdisplay(), win, &hint ) ) {
+	    if( !wl_app_id.isEmpty()) {
+	        // the app_id: "kmail", or a reverse domain name ("org.kde.kmail")
+	        QString name = QString::fromUtf8( wl_app_id ).lower();
+	        KIconLoader* loader = KGlobal::instance()->iconLoader();
+	        QPixmap pm = loader->loadIcon( name, KIcon::Small, iconWidth, KIcon::DefaultState, 0, true );
+	        if( pm.isNull() && name.find( '.' ) >= 0 )
+	            pm = loader->loadIcon( name.section( '.', -1 ), KIcon::Small, iconWidth,
+	                KIcon::DefaultState, 0, true );
+	        if( scale && !pm.isNull() )
+		    result.convertFromImage( pm.convertToImage().smoothScale( width, height ) );
+	        else
+		    result = pm;
+	    } else if( XGetClassHint( qt_xdisplay(), win, &hint ) ) {
 	        QString className = hint.res_class;
 
 	        QPixmap pm = KGlobal::instance()->iconLoader()->loadIcon( className.lower(), KIcon::Small, iconWidth,
@@ -576,8 +642,13 @@ void KWin::setIcons( WId win, const QPixmap& icon, const QPixmap& miniIcon )
 void KWin::setType( WId win, NET::WindowType windowType )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->setType( win, windowType );
+#endif
         return;
+    }
     NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), 0 );
     info.setWindowType( windowType );
 #endif
@@ -586,8 +657,13 @@ void KWin::setType( WId win, NET::WindowType windowType )
 void KWin::setState( WId win, unsigned long state )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->requestStates( win, state, state );
+#endif
         return;
+    }
     NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), NET::WMState );
     info.setState( state, state );
 #endif
@@ -596,8 +672,13 @@ void KWin::setState( WId win, unsigned long state )
 void KWin::clearState( WId win, unsigned long state )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->requestStates( win, 0, state );
+#endif
         return;
+    }
     NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), NET::WMState );
     info.setState( 0, state );
 #endif
@@ -677,8 +758,18 @@ static void setDesktopOfWindow( NETWinInfo& info, WId win, int desktop )
 void KWin::setOnAllDesktops( WId win, bool b )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self()) {
+            if( b )
+                wl->requestDesktop( win, -1 );
+            else if( const KWinWaylandBackend::Window* w = wl->window( win ))
+                if( w->desktop == -1 )
+                    wl->requestDesktop( win, wl->currentDesktop());
+        }
+#endif
         return;
+    }
     NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), NET::WMDesktop | NET::XAWMState );
     if ( b )
 	setDesktopOfWindow( info, win, NETWinInfo::OnAllDesktops );
@@ -692,8 +783,13 @@ void KWin::setOnAllDesktops( WId win, bool b )
 void KWin::setOnDesktop( WId win, int desktop )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->requestDesktop( win, desktop == NET::OnAllDesktops ? -1 : desktop );
+#endif
         return;
+    }
     NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), NET::WMDesktop | NET::XAWMState );
     setDesktopOfWindow( info, win, desktop );
 #endif
@@ -741,6 +837,11 @@ void KWin::setStrut( WId win, int left, int right, int top, int bottom )
 
 int KWin::currentDesktop()
 {
+#ifdef HAVE_WAYLAND_CLIENT
+    if( KApplication::isWayland())
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            return wl->currentDesktop();
+#endif
 #ifdef Q_WS_X11
     if (!qt_xdisplay())
 #endif
@@ -753,6 +854,11 @@ int KWin::currentDesktop()
 
 int KWin::numberOfDesktops()
 {
+#ifdef HAVE_WAYLAND_CLIENT
+    if( KApplication::isWayland())
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            return wl->numberOfDesktops();
+#endif
 #ifdef Q_WS_X11
     if (!qt_xdisplay())
 #endif
@@ -766,8 +872,13 @@ int KWin::numberOfDesktops()
 void KWin::setCurrentDesktop( int desktop )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->setCurrentDesktop( desktop );
+#endif
         return;
+    }
     NETRootInfo info( qt_xdisplay(), NET::CurrentDesktop );
     info.setCurrentDesktop( desktop );
 #endif
@@ -789,8 +900,13 @@ void KWin::setCurrentDesktopViewport( int desktop, QPoint viewport )
 void KWin::iconifyWindow( WId win, bool animation)
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->requestStates( win, NET::Hidden, NET::Hidden );
+#endif
         return;
+    }
     if ( !animation )
     {
         kwin_net_create_atoms();
@@ -804,8 +920,13 @@ void KWin::iconifyWindow( WId win, bool animation)
 void KWin::deIconifyWindow( WId win, bool animation )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->requestStates( win, 0, NET::Hidden );
+#endif
         return;
+    }
     if ( !animation )
     {
         kwin_net_create_atoms();
@@ -818,8 +939,13 @@ void KWin::deIconifyWindow( WId win, bool animation )
 void KWin::raiseWindow( WId win )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->raise( win );
+#endif
         return;
+    }
     NETRootInfo info( qt_xdisplay(), NET::Supported );
     if( info.isSupported( NET::WM2RestackWindow ))
         info.restackRequest( win, None, Above );
@@ -831,8 +957,13 @@ void KWin::raiseWindow( WId win )
 void KWin::lowerWindow( WId win )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->lower( win );
+#endif
         return;
+    }
     NETRootInfo info( qt_xdisplay(), NET::Supported );
     if( info.isSupported( NET::WM2RestackWindow ))
         info.restackRequest( win, None, Below );
@@ -852,15 +983,25 @@ class KWin::WindowInfoPrivate
 {
     public:
 	WindowInfoPrivate()
+	: 
 #ifdef Q_WS_X11
-	: info( NULL )
+	  info( NULL ),
 #endif
+	  wl_state( 0 ), wl_mapping( NET::Withdrawn ), wl_type( NET::Unknown ),
+	  wl_desktop( NET::OnAllDesktops ), wl_transient( 0 )
 	{}
 #ifdef Q_WS_X11
 	~WindowInfoPrivate() { delete info; }
 	NETWinInfo* info;
 #endif
 	WId win_;
+	// Wayland (kde3_wm_v1): the state when the WindowInfo was made
+	unsigned long wl_state;
+	NET::MappingState wl_mapping;
+	NET::WindowType wl_type;
+	int wl_desktop;
+	WId wl_transient;
+	QCString wl_class;
 	QString name_;
         QString iconic_name_;
 	QRect geometry_;
@@ -881,6 +1022,21 @@ KWin::WindowInfo::WindowInfo( WId win, unsigned long properties, unsigned long p
         d->ref = 1;
         d->win_ = win;
         d->valid = false;
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            if( const KWinWaylandBackend::Window* w = wl->window( win )) {
+                d->valid = true;
+                d->wl_state = KWinWaylandBackend::netState( w->states );
+                d->wl_mapping = ( w->states & KDE3_TOPLEVEL_V1_STATE_SHOWN ) ? NET::Visible : NET::Iconic;
+                d->wl_type = KWinWaylandBackend::netType( w->type );
+                d->wl_desktop = w->desktop == -1 ? int( NET::OnAllDesktops ) : w->desktop;
+                d->wl_transient = w->transientFor;
+                d->wl_class = w->appId;
+                d->name_ = d->iconic_name_ = w->title;
+                d->geometry_ = w->geometry;
+                d->frame_geometry_ = w->frame;
+            }
+#endif
         return;
     }
     KXErrorHandler handler;
@@ -984,7 +1140,7 @@ unsigned long KWin::WindowInfo::state() const
 {
 #ifdef Q_WS_X11
     if( d->info == NULL ) // Wayland
-        return 0;
+        return d->wl_state;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS ] & NET::WMState ) == 0, 176 )
         << "Pass NET::WMState to KWin::windowInfo()" << endl;
     return d->info->state();
@@ -997,7 +1153,7 @@ NET::MappingState KWin::WindowInfo::mappingState() const
 {
 #ifdef Q_WS_X11
     if( d->info == NULL ) // Wayland
-        return NET::Withdrawn;
+        return d->wl_mapping;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS ] & NET::XAWMState ) == 0, 176 )
         << "Pass NET::XAWMState to KWin::windowInfo()" << endl;
     return d->info->mappingState();
@@ -1064,7 +1220,8 @@ NET::WindowType KWin::WindowInfo::windowType( int supported_types ) const
 {
 #ifdef Q_WS_X11
     if( d->info == NULL ) // Wayland
-        return NET::Unknown;
+        return ( d->wl_type == NET::Normal || NET::typeMatchesMask( d->wl_type, supported_types ))
+            ? d->wl_type : NET::Normal;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS ] & NET::WMWindowType ) == 0, 176 )
         << "Pass NET::WMWindowType to KWin::windowInfo()" << endl;
     return d->info->windowType( supported_types );
@@ -1175,7 +1332,7 @@ bool KWin::WindowInfo::isOnDesktop( int desktop ) const
 {
 #ifdef Q_WS_X11
     if( d->info == NULL ) // Wayland
-        return true;
+        return d->wl_desktop == NET::OnAllDesktops || d->wl_desktop == desktop;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS ] & NET::WMDesktop ) == 0, 176 )
         << "Pass NET::WMDesktop to KWin::windowInfo()" << endl;
     return d->info->desktop() == desktop || d->info->desktop() == NET::OnAllDesktops;
@@ -1188,7 +1345,7 @@ bool KWin::WindowInfo::onAllDesktops() const
 {
 #ifdef Q_WS_X11
     if( d->info == NULL ) // Wayland
-        return true;
+        return d->wl_desktop == NET::OnAllDesktops;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS ] & NET::WMDesktop ) == 0, 176 )
         << "Pass NET::WMDesktop to KWin::windowInfo()" << endl;
     return d->info->desktop() == NET::OnAllDesktops;
@@ -1201,7 +1358,7 @@ int KWin::WindowInfo::desktop() const
 {
 #ifdef Q_WS_X11
     if( d->info == NULL ) // Wayland
-        return NET::OnAllDesktops;
+        return d->wl_desktop;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS ] & NET::WMDesktop ) == 0, 176 )
         << "Pass NET::WMDesktop to KWin::windowInfo()" << endl;
     return d->info->desktop();
@@ -1240,7 +1397,7 @@ WId KWin::WindowInfo::transientFor() const
 {
 #ifdef Q_WS_X11
     if( d->info == NULL ) // Wayland
-        return None;
+        return d->wl_transient;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS2 ] & NET::WM2TransientFor ) == 0, 176 )
         << "Pass NET::WM2TransientFor to KWin::windowInfo()" << endl;
     return d->info->transientFor();
@@ -1266,7 +1423,7 @@ QCString KWin::WindowInfo::windowClassClass() const
 {
 #ifdef Q_WS_X11
     if( d->info == NULL ) // Wayland
-        return QCString();
+        return d->wl_class;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS2 ] & NET::WM2WindowClass ) == 0, 176 )
         << "Pass NET::WM2WindowClass to KWin::windowInfo()" << endl;
     return d->info->windowClassClass();
@@ -1279,7 +1436,7 @@ QCString KWin::WindowInfo::windowClassName() const
 {
 #ifdef Q_WS_X11
     if( d->info == NULL ) // Wayland
-        return QCString();
+        return d->wl_class;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS2 ] & NET::WM2WindowClass ) == 0, 176 )
         << "Pass NET::WM2WindowClass to KWin::windowInfo()" << endl;
     return d->info->windowClassName();
@@ -1371,8 +1528,15 @@ bool KWin::Info::isIconified() const
 bool KWin::icccmCompliantMappingState()
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        // kwin_wayland: NET::Hidden for minimized windows, Iconic for the
+        // ones on desktops not shown (as KWin)
+        if( KWinWaylandBackend::self() != NULL )
+            return true;
+#endif
         return false;
+    }
     static enum { noidea, yes, no } wm_is_1_2_compliant = noidea;
     if( wm_is_1_2_compliant == noidea ) {
         NETRootInfo info( qt_xdisplay(), NET::Supported );

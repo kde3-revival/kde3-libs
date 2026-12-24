@@ -1,0 +1,361 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="kde3_shell_v1">
+  <copyright>
+    Copyright (C) 2026 The KDE3 revival project
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the "Software"),
+    to deal in the Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, sublicense,
+    and/or sell copies of the Software, and to permit persons to whom the
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice (including the next
+    paragraph) shall be included in all copies or substantial portions of the
+    Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+  </copyright>
+
+  <interface name="kde3_shell_v1" version="3">
+    <description summary="KDE 3's additions to xdg-shell (kwin_wayland)">
+      The private protocol of kwin_wayland, KWin 3 as a Wayland compositor,
+      and Qt 3 (kde3-packaging docs/kwin3-wayland-design.md, section 6.1):
+      what KDE 3 applications had on X11 through ICCCM and NETWM and that
+      xdg-shell does not offer.
+
+      The presence of the global says that the compositor draws KWin's
+      decorations around every toplevel (xdg-decoration answers server
+      side): Qt 3 then draws no frame of its own.
+
+      Coordinates are the compositor's layout coordinates (the global
+      coordinates of X11).  A window's "frame" is its decoration's outer
+      rectangle, its "geometry" the xdg_surface window geometry inside.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the kde3_shell_v1 object"/>
+    </request>
+
+    <request name="get_toplevel" since="2">
+      <description summary="the KDE 3 side of an xdg_toplevel">
+        Create the kde3_toplevel_v1 object of an xdg_toplevel, before its
+        first commit, so that the compositor knows its position, type and
+        states when it maps it.  At most one per xdg_toplevel.
+      </description>
+      <arg name="id" type="new_id" interface="kde3_toplevel_v1"/>
+      <arg name="toplevel" type="object" interface="xdg_toplevel"/>
+    </request>
+  </interface>
+
+  <interface name="kde3_toplevel_v1" version="3">
+    <description summary="position, type and states of a toplevel (X11's)">
+      What X11 applications told the window manager through
+      WM_NORMAL_HINTS (USPosition/PPosition), _NET_WM_WINDOW_TYPE and
+      _NET_WM_STATE, and what the window manager told them back
+      (ConfigureNotify, _NET_FRAME_EXTENTS).  The requests take effect at
+      once (a move needs no new buffer); made before the window is mapped,
+      when it is mapped.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the kde3_toplevel_v1 object"/>
+    </request>
+
+    <request name="set_position">
+      <description summary="where the application wants its frame">
+        The application wants the top left corner of the window's frame at
+        x, y (X11: a move of the top-level window, with USPosition, the
+        gravity NorthWest).  As on X11, the window manager's placement and
+        window rules may decide otherwise; the geometry event says where
+        the window is.
+      </description>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+    </request>
+
+    <enum name="window_type">
+      <entry name="normal" value="0"/>
+      <entry name="dialog" value="1"/>
+      <entry name="utility" value="2"/>
+      <entry name="toolbar" value="3"/>
+      <entry name="menu" value="4"/>
+      <entry name="splash" value="5"/>
+      <entry name="desktop" value="6"/>
+      <entry name="dock" value="7"/>
+      <entry name="notification" value="8"/>
+    </enum>
+
+    <request name="set_window_type">
+      <description summary="the window's type (_NET_WM_WINDOW_TYPE)"/>
+      <arg name="type" type="uint" enum="window_type"/>
+    </request>
+
+    <enum name="state" bitfield="true">
+      <entry name="keep_above" value="1"/>
+      <entry name="keep_below" value="2"/>
+      <entry name="skip_taskbar" value="4"/>
+      <entry name="skip_pager" value="8"/>
+      <entry name="sticky" value="16" summary="on all virtual desktops"/>
+      <entry name="demands_attention" value="32"/>
+      <entry name="modal" value="64"/>
+      <entry name="minimized" value="128" since="3"
+             summary="iconified (kde3_window_v1 only)"/>
+      <entry name="maximized_vert" value="256" since="3"
+             summary="maximized vertically (kde3_window_v1 only)"/>
+      <entry name="maximized_horz" value="512" since="3"
+             summary="maximized horizontally (kde3_window_v1 only)"/>
+      <entry name="fullscreen" value="1024" since="3"
+             summary="full screen (kde3_window_v1 only)"/>
+      <entry name="shown" value="2048" since="3"
+             summary="visible now: its desktop is shown, not minimized (kde3_window_v1 only)"/>
+      <entry name="shaded" value="4096" since="3"
+             summary="only the title bar shown (kde3_window_v1 only)"/>
+    </enum>
+
+    <request name="set_states">
+      <description summary="the states the application sets (_NET_WM_STATE)">
+        The whole set of the states the application asks for; the
+        compositor may refuse some (window rules) and change them later
+        (the window menu): the states event says what holds.
+      </description>
+      <arg name="states" type="uint" enum="state"/>
+    </request>
+
+    <event name="geometry">
+      <description summary="where the window is (ConfigureNotify, _NET_FRAME_EXTENTS)">
+        The window's geometry (the xdg_surface window geometry) in layout
+        coordinates, and the size of its frame on each side.  Sent when the
+        window is mapped and whenever it moves, its size changes or its
+        frame changes (a maximized window may have no side borders).
+      </description>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="frame_left" type="int"/>
+      <arg name="frame_top" type="int"/>
+      <arg name="frame_right" type="int"/>
+      <arg name="frame_bottom" type="int"/>
+    </event>
+
+    <event name="states">
+      <description summary="the states that hold now"/>
+      <arg name="states" type="uint" enum="state"/>
+    </event>
+
+    <event name="window_id" since="3">
+      <description summary="the window's id in kde3_wm_v1">
+        The id kde3_wm_v1 knows the window by (kde3_window_v1.id): what
+        X11's window id was for KWin::WindowInfo and KWinModule.  Sent once,
+        when the window is mapped, before the first geometry event.
+      </description>
+      <arg name="id" type="uint"/>
+    </event>
+  </interface>
+
+  <interface name="kde3_wm_v1" version="1">
+    <description summary="the windows of everybody and the desktops (NETWM's root window)">
+      What a taskbar, a pager and kdelibs' KWinModule saw on X11 through
+      the root window's properties (_NET_CLIENT_LIST_STACKING,
+      _NET_ACTIVE_WINDOW, _NET_NUMBER_OF_DESKTOPS, _NET_CURRENT_DESKTOP,
+      _NET_DESKTOP_NAMES, KWin's _KDE_NET_SCREEN_DESKTOPS) and the windows'
+      (_NET_WM_NAME, _NET_WM_STATE, _NET_WM_DESKTOP, the geometry...), and
+      the requests they sent to the window manager.
+
+      On bind the compositor sends the desktops, a window event for every
+      window (each followed by its properties and its done), the active
+      window and the stacking order, then done.  Afterwards every change is
+      sent the same way, a group of changes ending with done.
+
+      Windows are the mapped toplevels of all clients, KWin's own windows
+      (menus, the tab box) excepted.  Window ids are never 0 and never
+      reused while the compositor runs.  Desktops are numbered from 1.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the kde3_wm_v1 object"/>
+    </request>
+
+    <request name="set_current_desktop">
+      <description summary="switch the desktop (a _NET_CURRENT_DESKTOP request)">
+        With desktops per output, the output under the pointer switches.
+      </description>
+      <arg name="desktop" type="uint"/>
+    </request>
+
+    <request name="set_output_desktop">
+      <description summary="switch the desktop of one output (_KDE_NET_SCREEN_DESKTOP)">
+        The output showing the point x, y switches (the pointer's if none
+        does); without desktops per output, all do.
+      </description>
+      <arg name="desktop" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+    </request>
+
+    <request name="set_desktop_name">
+      <arg name="desktop" type="uint"/>
+      <arg name="name" type="string"/>
+    </request>
+
+    <request name="set_number_of_desktops">
+      <arg name="count" type="uint"/>
+    </request>
+
+    <event name="number_of_desktops">
+      <arg name="count" type="uint"/>
+    </event>
+
+    <event name="desktop_name">
+      <description summary="a desktop's name; empty: the default one"/>
+      <arg name="desktop" type="uint"/>
+      <arg name="name" type="string"/>
+    </event>
+
+    <event name="current_desktop">
+      <description summary="the desktop of the active output (_NET_CURRENT_DESKTOP)">
+        With desktops per output, the one of the output with the active
+        window, else of the output switched last.
+      </description>
+      <arg name="desktop" type="uint"/>
+    </event>
+
+    <event name="screen_desktops">
+      <description summary="the desktop each output shows (_KDE_NET_SCREEN_DESKTOPS)">
+        Five int32 per output, the first output first: x, y, width,
+        height, desktop.
+      </description>
+      <arg name="outputs" type="array"/>
+    </event>
+
+    <event name="active_window">
+      <description summary="the window with the keyboard focus; 0: none"/>
+      <arg name="id" type="uint"/>
+    </event>
+
+    <event name="stacking_order">
+      <description summary="the ids of all windows (uint32), the bottom one first"/>
+      <arg name="ids" type="array"/>
+    </event>
+
+    <event name="window">
+      <description summary="a new window: its properties and its done follow"/>
+      <arg name="window" type="new_id" interface="kde3_window_v1"/>
+    </event>
+
+    <event name="done">
+      <description summary="the end of a group of changes"/>
+    </event>
+  </interface>
+
+  <interface name="kde3_window_v1" version="1">
+    <description summary="one window of kde3_wm_v1 (KWin::WindowInfo)">
+      Its properties come as events, each time one changes, the group
+      ending with done.  When the window goes away (unmapped or destroyed)
+      closed comes: the client destroys the object then.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the kde3_window_v1 object"/>
+    </request>
+
+    <request name="activate">
+      <description summary="activate it (a _NET_ACTIVE_WINDOW request from a pager)">
+        Unminimized if needed, its output switched to its desktop, raised
+        and focused.
+      </description>
+    </request>
+
+    <request name="close">
+      <description summary="ask it to close (_NET_CLOSE_WINDOW)"/>
+    </request>
+
+    <request name="set_states">
+      <description summary="change the states in mask (_NET_WM_STATE requests)">
+        Of keep_above, keep_below, skip_taskbar, skip_pager, sticky,
+        demands_attention, minimized, maximized_vert, maximized_horz,
+        fullscreen and shaded, those in mask take the value they have in
+        states; the others in mask are ignored.
+      </description>
+      <arg name="states" type="uint" enum="kde3_toplevel_v1.state"/>
+      <arg name="mask" type="uint" enum="kde3_toplevel_v1.state"/>
+    </request>
+
+    <request name="set_desktop">
+      <description summary="send it to a desktop; -1: all desktops (_NET_WM_DESKTOP)"/>
+      <arg name="desktop" type="int"/>
+    </request>
+
+    <request name="raise">
+      <description summary="raise it in its layer, without the focus"/>
+    </request>
+
+    <request name="lower">
+      <description summary="lower it in its layer"/>
+    </request>
+
+    <event name="id">
+      <description summary="its id; sent first, once"/>
+      <arg name="id" type="uint"/>
+    </event>
+
+    <event name="title">
+      <arg name="title" type="string"/>
+    </event>
+
+    <event name="app_id">
+      <description summary="xdg_toplevel's app_id (X11's WM_CLASS)"/>
+      <arg name="app_id" type="string"/>
+    </event>
+
+    <event name="pid">
+      <description summary="the process of its client; 0: unknown"/>
+      <arg name="pid" type="int"/>
+    </event>
+
+    <event name="window_type">
+      <arg name="type" type="uint" enum="kde3_toplevel_v1.window_type"/>
+    </event>
+
+    <event name="states">
+      <arg name="states" type="uint" enum="kde3_toplevel_v1.state"/>
+    </event>
+
+    <event name="desktop">
+      <description summary="its desktop, from 1; -1: all desktops"/>
+      <arg name="desktop" type="int"/>
+    </event>
+
+    <event name="geometry">
+      <description summary="as kde3_toplevel_v1.geometry"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="frame_left" type="int"/>
+      <arg name="frame_top" type="int"/>
+      <arg name="frame_right" type="int"/>
+      <arg name="frame_bottom" type="int"/>
+    </event>
+
+    <event name="transient_for">
+      <description summary="the id of the window it belongs to; 0: none"/>
+      <arg name="id" type="uint"/>
+    </event>
+
+    <event name="done">
+      <description summary="the end of a group of changes"/>
+    </event>
+
+    <event name="closed">
+      <description summary="the window went away; no events follow"/>
+    </event>
+  </interface>
+</protocol>
