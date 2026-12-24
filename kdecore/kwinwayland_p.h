@@ -72,6 +72,8 @@ public:
         int desktop; // -1: all desktops
         QRect geometry, frame;
         WId transientFor;
+        int strut[ 12 ]; // _NET_WM_STRUT_PARTIAL: left, right, top, bottom: width, start, end
+        bool hasStrut() const { return strut[ 0 ] > 0 || strut[ 3 ] > 0 || strut[ 6 ] > 0 || strut[ 9 ] > 0; }
         bool announced; // windowAdded() emitted
         unsigned long dirty[ 2 ]; // NET::Property, NET::Property2 since the last done
     };
@@ -87,6 +89,8 @@ public:
     int numberOfDesktops() const { return count; }
     int currentDesktop() const { return current; }
     QString desktopName( int desktop ) const;
+    // _NET_WORKAREA of a desktop; null if kwin_wayland sends none
+    QRect workArea( int desktop ) const;
     // x, y, width, height and the desktop of each output (_KDE_NET_SCREEN_DESKTOPS)
     const QValueList<int>& screenDesktops() const { return screens; }
 
@@ -105,6 +109,8 @@ public:
     void setType( WId w, NET::WindowType type );
     void requestStates( WId w, unsigned long netStates, unsigned long netMask );
     void requestDesktop( WId w, int desktop ); // -1: all desktops
+    // KWin::setExtendedStrut() of a top-level of ours (through Qt)
+    void setStrut( WId w, const int* strut );
 
     // the window manager's requests (flushed at once)
     void activate( WId w );
@@ -130,6 +136,8 @@ signals:
     void desktopNamesChanged();
     void stackingOrderChanged();
     void screenDesktopsChanged();
+    void workAreaChanged();
+    void strutChanged();
 
 public: // for the listeners
     void globalAdded( wl_registry* registry, unsigned int name, const char* iface, unsigned int version );
@@ -144,7 +152,8 @@ public: // for the listeners
     QValueList<int> new_screens;
     WId new_active;
     QValueList<WId> new_stacking;
-    bool names_changed, screens_changed, stacking_changed;
+    QValueList<QRect> new_areas;
+    bool names_changed, screens_changed, stacking_changed, areas_changed;
 
 private:
     KWinWaylandBackend( wl_display* display );
@@ -169,6 +178,7 @@ private:
     int count, current;
     QStringList names;
     QValueList<int> screens;
+    QValueList<QRect> areas; // by desktop, from 1
 };
 
 #endif

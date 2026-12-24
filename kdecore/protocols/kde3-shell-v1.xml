@@ -23,7 +23,7 @@
     DEALINGS IN THE SOFTWARE.
   </copyright>
 
-  <interface name="kde3_shell_v1" version="3">
+  <interface name="kde3_shell_v1" version="4">
     <description summary="KDE 3's additions to xdg-shell (kwin_wayland)">
       The private protocol of kwin_wayland, KWin 3 as a Wayland compositor,
       and Qt 3 (kde3-packaging docs/kwin3-wayland-design.md, section 6.1):
@@ -54,7 +54,7 @@
     </request>
   </interface>
 
-  <interface name="kde3_toplevel_v1" version="3">
+  <interface name="kde3_toplevel_v1" version="4">
     <description summary="position, type and states of a toplevel (X11's)">
       What X11 applications told the window manager through
       WM_NORMAL_HINTS (USPosition/PPosition), _NET_WM_WINDOW_TYPE and
@@ -158,9 +158,32 @@
       </description>
       <arg name="id" type="uint"/>
     </event>
+
+    <request name="set_strut" since="4">
+      <description summary="the edges a panel reserves (_NET_WM_STRUT_PARTIAL)">
+        The width of the strip reserved along each edge of the whole
+        layout (its bounding box, X11's root window), and the range it
+        spans along that edge (start and end included, layout
+        coordinates); all zero: none.  The compositor keeps maximized and
+        placed windows out of it (the work area) while the window is
+        mapped and on the desktop shown.
+      </description>
+      <arg name="left_width" type="int"/>
+      <arg name="left_start" type="int"/>
+      <arg name="left_end" type="int"/>
+      <arg name="right_width" type="int"/>
+      <arg name="right_start" type="int"/>
+      <arg name="right_end" type="int"/>
+      <arg name="top_width" type="int"/>
+      <arg name="top_start" type="int"/>
+      <arg name="top_end" type="int"/>
+      <arg name="bottom_width" type="int"/>
+      <arg name="bottom_start" type="int"/>
+      <arg name="bottom_end" type="int"/>
+    </request>
   </interface>
 
-  <interface name="kde3_wm_v1" version="1">
+  <interface name="kde3_wm_v1" version="2">
     <description summary="the windows of everybody and the desktops (NETWM's root window)">
       What a taskbar, a pager and kdelibs' KWinModule saw on X11 through
       the root window's properties (_NET_CLIENT_LIST_STACKING,
@@ -253,9 +276,22 @@
     <event name="done">
       <description summary="the end of a group of changes"/>
     </event>
+
+    <event name="work_area" since="2">
+      <description summary="a desktop's work area (_NET_WORKAREA)">
+        The layout's bounding box less the struts of the windows on that
+        desktop (or on all), as KWin computes _NET_WORKAREA; sent for every
+        desktop on bind and when it changes.
+      </description>
+      <arg name="desktop" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </event>
   </interface>
 
-  <interface name="kde3_window_v1" version="1">
+  <interface name="kde3_window_v1" version="2">
     <description summary="one window of kde3_wm_v1 (KWin::WindowInfo)">
       Its properties come as events, each time one changes, the group
       ending with done.  When the window goes away (unmapped or destroyed)
@@ -356,6 +392,22 @@
 
     <event name="closed">
       <description summary="the window went away; no events follow"/>
+    </event>
+
+    <event name="strut" since="2">
+      <description summary="as kde3_toplevel_v1.set_strut (_NET_WM_STRUT_PARTIAL)"/>
+      <arg name="left_width" type="int"/>
+      <arg name="left_start" type="int"/>
+      <arg name="left_end" type="int"/>
+      <arg name="right_width" type="int"/>
+      <arg name="right_start" type="int"/>
+      <arg name="right_end" type="int"/>
+      <arg name="top_width" type="int"/>
+      <arg name="top_start" type="int"/>
+      <arg name="top_end" type="int"/>
+      <arg name="bottom_width" type="int"/>
+      <arg name="bottom_start" type="int"/>
+      <arg name="bottom_end" type="int"/>
     </event>
   </interface>
 </protocol>

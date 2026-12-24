@@ -35,6 +35,7 @@
 extern struct wl_display* qt_wayland_display() __attribute__((weak));
 extern uint qt_wl_window_id( WId ) __attribute__((weak));
 extern void qt_wl_set_window_hints( WId, int, uint, uint ) __attribute__((weak));
+extern void qt_wl_set_window_strut( WId, const int* ) __attribute__((weak));
 
 #include <qwidget.h>
 
@@ -46,6 +47,7 @@ KWinWaylandBackend::Window::Window()
       announced( false )
 {
     dirty[ 0 ] = dirty[ 1 ] = 0;
+    memset( strut, 0, sizeof( strut ));
 }
 
 // ---------------------------------------------------------------- listeners
@@ -151,9 +153,21 @@ static void w_closed( void* data, kde3_window_v1* proxy )
         static_cast< KWinWaylandBackend* >( data )->windowClosed( w );
 }
 
+static void w_strut( void* data, kde3_window_v1* proxy, int32_t lw, int32_t ls, int32_t le,
+    int32_t rw, int32_t rs, int32_t re, int32_t tw, int32_t ts, int32_t te, int32_t bw, int32_t bs, int32_t be )
+{
+    KWinWaylandBackend::Window* w = win( data, proxy );
+    if( w == NULL )
+        return;
+    const int s[ 12 ] = { lw, ls, le, rw, rs, re, tw, ts, te, bw, bs, be };
+    memcpy( w->strut, s, sizeof( s ));
+    w->dirty[ 0 ] |= NET::WMStrut;
+    w->dirty[ 1 ] |= NET::WM2ExtendedStrut;
+}
+
 static const kde3_window_v1_listener window_listener = {
     w_id, w_title, w_app_id, w_pid, w_type, w_states, w_desktop, w_geometry, w_transient_for,
-    w_done, w_closed
+    w_done, w_closed, w_strut
 };
 
 static KWinWaylandBackend* be( void* data )
@@ -217,9 +231,21 @@ static void wm_done( void* data, kde3_wm_v1* )
     be( data )->rootDone();
 }
 
+static void wm_work_area( void* data, kde3_wm_v1*, uint32_t desktop, int32_t x, int32_t y,
+    int32_t width, int32_t height )
+{
+    KWinWaylandBackend* b = be( data );
+    if( desktop < 1 || desktop > 100 )
+        return;
+    while( b->new_areas.count() < desktop )
+        b->new_areas.append( QRect());
+    b->new_areas[ desktop - 1 ] = QRect( x, y, width, height );
+    b->areas_changed = true;
+}
+
 static const kde3_wm_v1_listener wm_listener = {
     wm_number_of_desktops, wm_desktop_name, wm_current_desktop, wm_screen_desktops,
-    wm_active_window, wm_stacking_order, wm_window, wm_done
+    wm_active_window, wm_stacking_order, wm_window, wm_done, wm_work_area
 };
 
 static void registry_global( void* data, wl_registry* registry, uint32_t name, const char* iface,
@@ -256,6 +282,7 @@ KWinWaylandBackend* KWinWaylandBackend::self()
 KWinWaylandBackend::KWinWaylandBackend( wl_display* d )
     : QObject( NULL, "kwin_wayland_backend" ), new_count( 0 ), new_current( 0 ), new_active( 0 ),
       names_changed( false ), screens_changed( false ), stacking_changed( false ),
+      areas_changed( false ),
       display( d ), wm( NULL ), active( 0 ), count( 1 ), current( 1 )
 {
     all.setAutoDelete( true );
@@ -290,10 +317,11 @@ KWinWaylandBackend::~KWinWaylandBackend()
 }
 
 void KWinWaylandBackend::globalAdded( wl_registry* registry, unsigned int name, const char* iface,
-    unsigned int )
+    unsigned int version )
 {
     if( wm == NULL && strcmp( iface, kde3_wm_v1_interface.name ) == 0 ) {
-        wm = static_cast< kde3_wm_v1* >( wl_registry_bind( registry, name, &kde3_wm_v1_interface, 1 ));
+        wm = static_cast< kde3_wm_v1* >( wl_registry_bind( registry, name, &kde3_wm_v1_interface,
+            QMIN( version, 2u )));
         kde3_wm_v1_add_listener( wm, &wm_listener, this );
     }
 }
@@ -324,6 +352,8 @@ void KWinWaylandBackend::windowDone( Window* w )
         list.append( w->id );
         applyPending( w );
         emit windowAdded( w->id );
+        if( w->hasStrut())
+            emit strutChanged();
         return;
     }
     unsigned long dirty[ 2 ] = { w->dirty[ 0 ], w->dirty[ 1 ] };
@@ -334,12 +364,15 @@ void KWinWaylandBackend::windowDone( Window* w )
     emit windowChanged( id );
     emit windowChanged( id, dirty );
     emit windowChanged( id, (unsigned int) dirty[ 0 ] );
+    if( dirty[ 0 ] & ( NET::WMStrut | NET::WMDesktop ))
+        emit strutChanged();
 }
 
 void KWinWaylandBackend::windowClosed( Window* w )
 {
     const WId id = w->id;
     const bool announced = w->announced;
+    const bool had_strut = w->hasStrut();
     kde3_window_v1_destroy( w->proxy );
     all.removeRef( w ); // (deletes it)
     if( !announced )
@@ -347,6 +380,8 @@ void KWinWaylandBackend::windowClosed( Window* w )
     list.remove( id );
     stacking.remove( id );
     emit windowRemoved( id );
+    if( had_strut )
+        emit strutChanged();
 }
 
 void KWinWaylandBackend::rootDone()
@@ -367,7 +402,10 @@ void KWinWaylandBackend::rootDone()
     bool stacking_now = stacking_changed;
     if( stacking_changed )
         stacking = new_stacking;
-    names_changed = screens_changed = stacking_changed = false;
+    bool areas_now = areas_changed && areas != new_areas;
+    if( areas_changed )
+        areas = new_areas;
+    names_changed = screens_changed = stacking_changed = areas_changed = false;
     if( count != old_count )
         emit numberOfDesktopsChanged( count );
     if( names_now )
@@ -380,6 +418,21 @@ void KWinWaylandBackend::rootDone()
         emit activeWindowChanged( active );
     if( stacking_now )
         emit stackingOrderChanged();
+    if( areas_now )
+        emit workAreaChanged();
+}
+
+QRect KWinWaylandBackend::workArea( int desktop ) const
+{
+    if( desktop >= 1 && desktop <= int( areas.count()))
+        return areas[ desktop - 1 ];
+    return QRect();
+}
+
+void KWinWaylandBackend::setStrut( WId w, const int* strut )
+{
+    if( isOwn( w ) && &qt_wl_set_window_strut != NULL )
+        qt_wl_set_window_strut( w, strut );
 }
 
 QString KWinWaylandBackend::desktopName( int desktop ) const

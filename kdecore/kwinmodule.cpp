@@ -166,6 +166,8 @@ void KWinModule::init(int what)
             connect( wl, SIGNAL( numberOfDesktopsChanged( int )), SIGNAL( numberOfDesktopsChanged( int )));
             connect( wl, SIGNAL( desktopNamesChanged()), SIGNAL( desktopNamesChanged()));
             connect( wl, SIGNAL( stackingOrderChanged()), SIGNAL( stackingOrderChanged()));
+            connect( wl, SIGNAL( workAreaChanged()), SIGNAL( workAreaChanged()));
+            connect( wl, SIGNAL( strutChanged()), SIGNAL( strutChanged()));
         }
 #endif
         return;
@@ -457,8 +459,14 @@ bool KWinModule::showingDesktop() const
 
 QRect KWinModule::workArea( int desktop ) const
 {
-    if ( !d )
+    if ( !d ) {
+        KWINMODULE_WAYLAND(
+            QRect r = wl->workArea( desktop > 0 && desktop <= wl->numberOfDesktops()
+                ? desktop : wl->currentDesktop());
+            if( r.isValid())
+                return r; )
         return QApplication::desktop()->geometry();
+    }
     int desk  = (desktop > 0 && desktop <= (int) d->numberOfDesktops() ) ? desktop : currentDesktop();
     if ( desk <= 0 )
 	return QApplication::desktop()->geometry();
@@ -470,8 +478,43 @@ QRect KWinModule::workArea( int desktop ) const
 
 QRect KWinModule::workArea( const QValueList<WId>& exclude, int desktop ) const
 {
-    if ( !d )
+    if ( !d ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        // as below: the screen less the struts of the windows on that desktop
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self()) {
+            // X11's root window: the box around kwin_wayland's outputs
+            QRect all;
+            const QValueList<int>& sd = wl->screenDesktops();
+            for( unsigned int i = 0; i + 5 <= sd.count(); i += 5 )
+                all |= QRect( sd[ i ], sd[ i + 1 ], sd[ i + 2 ], sd[ i + 3 ] );
+            if( !all.isValid())
+                all = QApplication::desktop()->geometry();
+            QRect a = all;
+            if( desktop == -1 )
+                desktop = wl->currentDesktop();
+            QValueList<WId>::ConstIterator it;
+            for( it = wl->windows().begin(); it != wl->windows().end(); ++it ) {
+                if( exclude.findIndex( *it ) != -1 )
+                    continue;
+                const KWinWaylandBackend::Window* w = wl->window( *it );
+                if( w == NULL || !w->hasStrut() || !( w->desktop == -1 || w->desktop == desktop ))
+                    continue;
+                QRect r = all;
+                if( w->strut[ 0 ] > 0 )
+                    r.setLeft( r.left() + w->strut[ 0 ] );
+                if( w->strut[ 6 ] > 0 )
+                    r.setTop( r.top() + w->strut[ 6 ] );
+                if( w->strut[ 3 ] > 0 )
+                    r.setRight( r.right() - w->strut[ 3 ] );
+                if( w->strut[ 9 ] > 0 )
+                    r.setBottom( r.bottom() - w->strut[ 9 ] );
+                a = a.intersect( r );
+            }
+            return a;
+        }
+#endif
         return QApplication::desktop()->geometry();
+    }
     QRect all = QApplication::desktop()->geometry();
     QRect a = all;
 

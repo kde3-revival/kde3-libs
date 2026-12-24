@@ -424,6 +424,10 @@ KWin::Info KWin::info( WId win )
                 w.name = w.visibleName = ww->title;
                 w.geometry = ww->geometry;
                 w.frameGeometry = ww->frame;
+                w.strut.left = ww->strut[ 0 ];
+                w.strut.right = ww->strut[ 3 ];
+                w.strut.top = ww->strut[ 6 ];
+                w.strut.bottom = ww->strut[ 9 ];
             }
 #endif
         return w;
@@ -800,8 +804,15 @@ void KWin::setExtendedStrut( WId win, int left_width, int left_start, int left_e
     int bottom_width, int bottom_start, int bottom_end )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        const int s[ 12 ] = { left_width, left_start, left_end, right_width, right_start, right_end,
+            top_width, top_start, top_end, bottom_width, bottom_start, bottom_end };
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->setStrut( win, s );
+#endif
         return;
+    }
     NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), 0 );
     NETExtendedStrut strut;
     strut.left_width = left_width;
@@ -823,8 +834,15 @@ void KWin::setExtendedStrut( WId win, int left_width, int left_start, int left_e
 void KWin::setStrut( WId win, int left, int right, int top, int bottom )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        // _NET_WM_STRUT: the whole edge (start = end = 0)
+        const int s[ 12 ] = { left, 0, 0, right, 0, 0, top, 0, 0, bottom, 0, 0 };
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->setStrut( win, s );
+#endif
         return;
+    }
     NETWinInfo info( qt_xdisplay(), win, qt_xrootwin(), 0 );
     NETStrut strut;
     strut.left = left;
@@ -1002,6 +1020,7 @@ class KWin::WindowInfoPrivate
 	int wl_desktop;
 	WId wl_transient;
 	QCString wl_class;
+	NETExtendedStrut wl_strut;
 	QString name_;
         QString iconic_name_;
 	QRect geometry_;
@@ -1032,6 +1051,18 @@ KWin::WindowInfo::WindowInfo( WId win, unsigned long properties, unsigned long p
                 d->wl_desktop = w->desktop == -1 ? int( NET::OnAllDesktops ) : w->desktop;
                 d->wl_transient = w->transientFor;
                 d->wl_class = w->appId;
+                d->wl_strut.left_width = w->strut[ 0 ];
+                d->wl_strut.left_start = w->strut[ 1 ];
+                d->wl_strut.left_end = w->strut[ 2 ];
+                d->wl_strut.right_width = w->strut[ 3 ];
+                d->wl_strut.right_start = w->strut[ 4 ];
+                d->wl_strut.right_end = w->strut[ 5 ];
+                d->wl_strut.top_width = w->strut[ 6 ];
+                d->wl_strut.top_start = w->strut[ 7 ];
+                d->wl_strut.top_end = w->strut[ 8 ];
+                d->wl_strut.bottom_width = w->strut[ 9 ];
+                d->wl_strut.bottom_start = w->strut[ 10 ];
+                d->wl_strut.bottom_end = w->strut[ 11 ];
                 d->name_ = d->iconic_name_ = w->title;
                 d->geometry_ = w->geometry;
                 d->frame_geometry_ = w->frame;
@@ -1166,7 +1197,7 @@ NETExtendedStrut KWin::WindowInfo::extendedStrut() const
 {
 #ifdef Q_WS_X11
     if( d->info == NULL ) // Wayland
-        return NETExtendedStrut();
+        return d->wl_strut;
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS2 ] & NET::WM2ExtendedStrut ) == 0, 176 )
         << "Pass NET::WM2ExtendedStrut to second argument of KWin::windowInfo()" << endl;
     NETExtendedStrut ext = d->info->extendedStrut();
@@ -1205,8 +1236,14 @@ NETExtendedStrut KWin::WindowInfo::extendedStrut() const
 NETStrut KWin::WindowInfo::strut() const
 {
 #ifdef Q_WS_X11
-    if( d->info == NULL ) // Wayland
-        return NETStrut();
+    if( d->info == NULL ) { // Wayland: the widths
+        NETStrut s;
+        s.left = d->wl_strut.left_width;
+        s.right = d->wl_strut.right_width;
+        s.top = d->wl_strut.top_width;
+        s.bottom = d->wl_strut.bottom_width;
+        return s;
+    }
     kdWarning(( d->info->passedProperties()[ NETWinInfo::PROTOCOLS ] & NET::WMStrut ) == 0, 176 )
         << "Pass NET::WMStrut to KWin::windowInfo()" << endl;
     return d->info->strut();
