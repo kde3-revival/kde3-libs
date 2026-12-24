@@ -228,11 +228,21 @@ void KWin::invokeContextHelp()
 #endif
 }
 
+#ifdef Q_WS_X11
+// Qt's Wayland back end: a system tray icon is never shown (no system tray)
+extern void qt_wl_set_window_tray( WId ) __attribute__((weak));
+#endif
+
 void KWin::setSystemTrayWindowFor( WId trayWin, WId forWin )
 {
 #ifdef Q_WS_X11
-    if( KApplication::isWayland() )
+    if( KApplication::isWayland() ) {
+        // no system tray (XEmbed) on Wayland yet: rather than a window of
+        // its own, the icon is not shown
+        if( &qt_wl_set_window_tray != NULL )
+            qt_wl_set_window_tray( trayWin );
         return;
+    }
     NETWinInfo info( qt_xdisplay(), trayWin, qt_xrootwin(), 0 );
     if ( !forWin )
 	forWin = qt_xrootwin();
