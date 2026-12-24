@@ -492,9 +492,14 @@ QRect KWinModule::workArea( const QValueList<WId>& exclude, int desktop ) const
             QRect a = all;
             if( desktop == -1 )
                 desktop = wl->currentDesktop();
+            // our own windows are in the list by kwin_wayland's ids (kicker
+            // excludes its panels by their WIds)
+            QValueList<WId> ex;
             QValueList<WId>::ConstIterator it;
+            for( it = exclude.begin(); it != exclude.end(); ++it )
+                ex.append( wl->toId( *it ) != 0 ? wl->toId( *it ) : *it );
             for( it = wl->windows().begin(); it != wl->windows().end(); ++it ) {
-                if( exclude.findIndex( *it ) != -1 )
+                if( ex.findIndex( *it ) != -1 )
                     continue;
                 const KWinWaylandBackend::Window* w = wl->window( *it );
                 if( w == NULL || !w->hasStrut() || !( w->desktop == -1 || w->desktop == desktop ))
