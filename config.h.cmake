@@ -230,6 +230,8 @@
 
 /* Define if you have libsecret (the Secret Service backend of kwalletd) */
 #cmakedefine HAVE_LIBSECRET 1
+/* Define if you have GIO (KSystemTray's StatusNotifierItem on Wayland) */
+#cmakedefine HAVE_GIO 1
 /* Define if you have xkbcommon (KKeyServer on Wayland) */
 #cmakedefine HAVE_XKBCOMMON 1
 /* Define if KWin and KWinModule speak kde3-shell on kwin_wayland */

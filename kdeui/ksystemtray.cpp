@@ -39,6 +39,11 @@
 
 #include <qapplication.h>
 
+#if defined(HAVE_GIO) && defined(QT_GLIB_EVENTLOOP)
+#include "ksystemtraysni.h"
+#define KSYSTEMTRAY_SNI 1
+#endif
+
 class KSystemTrayPrivate
 {
 public:
@@ -68,6 +73,11 @@ KSystemTray::KSystemTray( QWidget* parent, const char* name )
 
 #ifdef Q_WS_X11
     KWin::setSystemTrayWindowFor( winId(), parent?parent->topLevelWidget()->winId(): qt_xrootwin() );
+#endif
+#ifdef KSYSTEMTRAY_SNI
+    // Wayland has no tray of embedded windows: the icon is a StatusNotifierItem
+    if( KApplication::isWayland() )
+        new KSystemTraySNI( this );
 #endif
     setBackgroundMode(X11ParentRelative);
     setBackgroundOrigin(WindowOrigin);
@@ -243,8 +253,22 @@ void KSystemTray::activateOrHide()
     KWin::WindowInfo info1 = KWin::windowInfo( pw->winId(), NET::XAWMState | NET::WMState );
     // mapped = visible (but possibly obscured)
     bool mapped = (info1.mappingState() == NET::Visible) && !info1.isMinimized();
-    if( KApplication::isWayland()) // no window properties: Qt's own state
-        mapped = pw->isVisible() && !pw->isMinimized();
+    if( KApplication::isWayland())
+    {
+        // No window properties, and the stacking order is in the
+        // compositor's ids: Qt's own state.  The active window hides,
+        // another one is activated (a click in the tray takes no focus).
+        if( !pw->isVisible() || pw->isMinimized() )
+            minimizeRestore( true );
+        else if( pw->isActiveWindow() )
+            minimizeRestore( false );
+        else
+        {
+            pw->raise();
+            KWin::activateWindow( pw->winId());
+        }
+        return;
+    }
 //    - not mapped -> show, raise, focus
 //    - mapped
 //        - obscured -> raise, focus

@@ -248,6 +248,14 @@ if(HAVE_XRENDER)
   target_link_libraries(kdeui PRIVATE X11::Xrender)
 endif()
 
+# KSystemTray on Wayland: a StatusNotifierItem (GIO's D-Bus, dispatched by
+# Qt's GLib event loop)
+if(HAVE_GIO)
+  target_sources(kdeui PRIVATE ksystemtraysni.cpp)
+  kde3_moc(kdeui INCLUDED ksystemtraysni.h)
+  target_link_libraries(kdeui PRIVATE PkgConfig::GIO)
+endif()
+
 # libkspell: compatibility library, everything is in libkdeui
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dummy.cpp" CONTENT
 "#ifdef _AIX

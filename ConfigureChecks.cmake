@@ -355,6 +355,16 @@ if(KDE3_WITH_LIBSECRET)
   endif()
 endif()
 
+# GIO (KSystemTray on Wayland: the icon as a StatusNotifierItem on the
+# session bus; its callbacks need Qt on the GLib event loop)
+option(KDE3_WITH_STATUSNOTIFIER "System tray icons on Wayland as StatusNotifierItems (GIO)" ON)
+if(KDE3_WITH_STATUSNOTIFIER)
+  pkg_check_modules(GIO IMPORTED_TARGET gio-2.0)
+  if(GIO_FOUND)
+    set(HAVE_GIO 1)
+  endif()
+endif()
+
 # xkbcommon (KKeyServer: the keyboard map when Qt runs on Wayland, where
 # there is no X display to ask)
 option(KDE3_WITH_XKBCOMMON "Keyboard shortcuts on Wayland: keymap from xkbcommon" ON)
