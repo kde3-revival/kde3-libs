@@ -237,6 +237,11 @@ static int wcmp(const void *a, const void *b) {
 
 
 static const int netAtomCount = 84;
+// Without a display (an application on Wayland, qt_xdisplay() == 0) the
+// NETRootInfo and NETWinInfo objects stay empty: nothing is read, set or
+// sent, the accessors return the defaults.  KWin and KWinModule have their
+// own Wayland back end (kwinwayland.cpp).
+
 static void create_atoms(Display *d) {
     static const char * const names[netAtomCount] =
     {
@@ -604,10 +609,10 @@ NETRootInfo::NETRootInfo(Display *display, Window supportWindow, const char *wmN
     if (screen != -1) {
 	p->screen = screen;
     } else {
-	p->screen = DefaultScreen(p->display);
+	p->screen = p->display ? DefaultScreen(p->display) : 0;
     }
 
-    p->root = RootWindow(p->display, p->screen);
+    p->root = p->display ? RootWindow(p->display, p->screen) : None;
     p->supportwindow = supportWindow;
     p->number_of_desktops = p->current_desktop = 0;
     p->active = None;
@@ -634,7 +639,7 @@ NETRootInfo::NETRootInfo(Display *display, Window supportWindow, const char *wmN
 
     role = WindowManager;
 
-    if (! netwm_atoms_created) create_atoms(p->display);
+    if (p->display && ! netwm_atoms_created) create_atoms(p->display);
 
     if (doActivate) activate();
 }
@@ -656,10 +661,10 @@ NETRootInfo::NETRootInfo(Display *display, Window supportWindow, const char *wmN
     if (screen != -1) {
 	p->screen = screen;
     } else {
-	p->screen = DefaultScreen(p->display);
+	p->screen = p->display ? DefaultScreen(p->display) : 0;
     }
 
-    p->root = RootWindow(p->display, p->screen);
+    p->root = p->display ? RootWindow(p->display, p->screen) : None;
     p->supportwindow = supportWindow;
     p->number_of_desktops = p->current_desktop = 0;
     p->active = None;
@@ -678,7 +683,7 @@ NETRootInfo::NETRootInfo(Display *display, Window supportWindow, const char *wmN
 
     role = WindowManager;
 
-    if (! netwm_atoms_created) create_atoms(p->display);
+    if (p->display && ! netwm_atoms_created) create_atoms(p->display);
 
     if (doActivate) activate();
 }
@@ -702,12 +707,12 @@ NETRootInfo::NETRootInfo(Display *display, const unsigned long properties[], int
     if (screen != -1) {
 	p->screen = screen;
     } else {
-	p->screen = DefaultScreen(p->display);
+	p->screen = p->display ? DefaultScreen(p->display) : 0;
     }
 
-    p->root = RootWindow(p->display, p->screen);
-    p->rootSize.width = WidthOfScreen(ScreenOfDisplay(p->display, p->screen));
-    p->rootSize.height = HeightOfScreen(ScreenOfDisplay(p->display, p->screen));
+    p->root = p->display ? RootWindow(p->display, p->screen) : None;
+    p->rootSize.width = p->display ? WidthOfScreen(ScreenOfDisplay(p->display, p->screen)) : 0;
+    p->rootSize.height = p->display ? HeightOfScreen(ScreenOfDisplay(p->display, p->screen)) : 0;
 
     p->supportwindow = None;
     p->number_of_desktops = p->current_desktop = 0;
@@ -740,7 +745,7 @@ NETRootInfo::NETRootInfo(Display *display, const unsigned long properties[], int
 
     role = Client;
 
-    if (! netwm_atoms_created) create_atoms(p->display);
+    if (p->display && ! netwm_atoms_created) create_atoms(p->display);
 
     if (doActivate) activate();
 }
@@ -763,12 +768,12 @@ NETRootInfo::NETRootInfo(Display *display, unsigned long properties, int screen,
     if (screen != -1) {
 	p->screen = screen;
     } else {
-	p->screen = DefaultScreen(p->display);
+	p->screen = p->display ? DefaultScreen(p->display) : 0;
     }
 
-    p->root = RootWindow(p->display, p->screen);
-    p->rootSize.width = WidthOfScreen(ScreenOfDisplay(p->display, p->screen));
-    p->rootSize.height = HeightOfScreen(ScreenOfDisplay(p->display, p->screen));
+    p->root = p->display ? RootWindow(p->display, p->screen) : None;
+    p->rootSize.width = p->display ? WidthOfScreen(ScreenOfDisplay(p->display, p->screen)) : 0;
+    p->rootSize.height = p->display ? HeightOfScreen(ScreenOfDisplay(p->display, p->screen)) : 0;
 
     p->supportwindow = None;
     p->number_of_desktops = p->current_desktop = 0;
@@ -788,7 +793,7 @@ NETRootInfo::NETRootInfo(Display *display, unsigned long properties, int screen,
 
     role = Client;
 
-    if (! netwm_atoms_created) create_atoms(p->display);
+    if (p->display && ! netwm_atoms_created) create_atoms(p->display);
 
     if (doActivate) activate();
 }
@@ -898,6 +903,7 @@ void NETRootInfo::activate() {
 
 
 void NETRootInfo::setClientList(Window *windows, unsigned int count) {
+    if ( !p->display ) return;
     if (role != WindowManager) return;
 
     p->clients_count = count;
@@ -917,6 +923,7 @@ void NETRootInfo::setClientList(Window *windows, unsigned int count) {
 
 
 void NETRootInfo::setClientListStacking(Window *windows, unsigned int count) {
+    if ( !p->display ) return;
     if (role != WindowManager) return;
 
     p->stacking_count = count;
@@ -936,6 +943,7 @@ void NETRootInfo::setClientListStacking(Window *windows, unsigned int count) {
 
 
 void NETRootInfo::setKDESystemTrayWindows(Window *windows, unsigned int count) {
+    if ( !p->display ) return;
     if (role != WindowManager) return;
 
     p->kde_system_tray_windows_count = count;
@@ -956,6 +964,7 @@ void NETRootInfo::setKDESystemTrayWindows(Window *windows, unsigned int count) {
 
 
 void NETRootInfo::setNumberOfDesktops(int numberOfDesktops) {
+    if ( !p->display ) return;
 
 #ifdef    NETWMDEBUG
     fprintf(stderr,
@@ -988,6 +997,7 @@ void NETRootInfo::setNumberOfDesktops(int numberOfDesktops) {
 
 
 void NETRootInfo::setCurrentDesktop(int desktop) {
+    if ( !p->display ) return;
 
 #ifdef    NETWMDEBUG
     fprintf(stderr,
@@ -1020,6 +1030,7 @@ void NETRootInfo::setCurrentDesktop(int desktop) {
 
 
 void NETRootInfo::setDesktopName(int desktop, const char *desktopName) {
+    if ( !p->display ) return;
     // allow setting desktop names even for non-existant desktops, see the spec, sect.3.7.
     if (desktop < 1) return;
 
@@ -1056,6 +1067,7 @@ void NETRootInfo::setDesktopName(int desktop, const char *desktopName) {
 
 
 void NETRootInfo::setDesktopGeometry(int , const NETSize &geometry) {
+    if ( !p->display ) return;
 
 #ifdef    NETWMDEBUG
     fprintf(stderr, "NETRootInfo::setDesktopGeometry( -- , { %d, %d }) (%s)\n",
@@ -1091,6 +1103,7 @@ void NETRootInfo::setDesktopGeometry(int , const NETSize &geometry) {
 
 
 void NETRootInfo::setDesktopViewport(int desktop, const NETPoint &viewport) {
+    if ( !p->display ) return;
 
 #ifdef    NETWMDEBUG
     fprintf(stderr, "NETRootInfo::setDesktopViewport(%d, { %d, %d }) (%s)\n",
@@ -1134,6 +1147,7 @@ void NETRootInfo::setDesktopViewport(int desktop, const NETPoint &viewport) {
 
 
 void NETRootInfo::setSupported() {
+    if ( !p->display ) return;
     if (role != WindowManager) {
 #ifdef    NETWMDEBUG
 	fprintf(stderr, "NETRootInfo::setSupported - role != WindowManager\n");
@@ -1596,6 +1610,7 @@ void NETRootInfo::setActiveWindow(Window window) {
 
 void NETRootInfo::setActiveWindow(Window window, NET::RequestSource src,
     Time timestamp, Window active_window ) {
+    if ( !p->display ) return;
 
 #ifdef    NETWMDEBUG
     fprintf(stderr, "NETRootInfo::setActiveWindow(0x%lx) (%s)\n",
@@ -1626,6 +1641,7 @@ void NETRootInfo::setActiveWindow(Window window, NET::RequestSource src,
 
 
 void NETRootInfo::setWorkArea(int desktop, const NETRect &workarea) {
+    if ( !p->display ) return;
 
 #ifdef    NETWMDEBUG
     fprintf(stderr, "NETRootInfo::setWorkArea(%d, { %d, %d, %d, %d }) (%s)\n",
@@ -1655,6 +1671,7 @@ void NETRootInfo::setWorkArea(int desktop, const NETRect &workarea) {
 
 
 void NETRootInfo::setVirtualRoots(Window *windows, unsigned int count) {
+    if ( !p->display ) return;
     if (role != WindowManager) return;
 
     p->virtual_roots_count = count;
@@ -1674,6 +1691,7 @@ void NETRootInfo::setVirtualRoots(Window *windows, unsigned int count) {
 void NETRootInfo::setDesktopLayout(NET::Orientation orientation, int columns, int rows,
     NET::DesktopLayoutCorner corner)
 {
+    if ( !p->display ) return;
     p->desktop_layout_orientation = orientation;
     p->desktop_layout_columns = columns;
     p->desktop_layout_rows = rows;
@@ -1695,6 +1713,7 @@ void NETRootInfo::setDesktopLayout(NET::Orientation orientation, int columns, in
 
 
 void NETRootInfo::setShowingDesktop( bool showing ) {
+    if ( !p->display ) return;
     if (role == WindowManager) {
 	long d = p->showing_desktop = showing;
 	XChangeProperty(p->display, p->root, net_showing_desktop, XA_CARDINAL, 32,
@@ -1724,6 +1743,7 @@ bool NETRootInfo::showingDesktop() const {
 
 
 void NETRootInfo::closeWindowRequest(Window window) {
+    if ( !p->display ) return;
 
 #ifdef    NETWMDEBUG
     fprintf(stderr, "NETRootInfo::closeWindowRequest: requesting close for 0x%lx\n",
@@ -1750,6 +1770,7 @@ void NETRootInfo::closeWindowRequest(Window window) {
 void NETRootInfo::moveResizeRequest(Window window, int x_root, int y_root,
 				    Direction direction)
 {
+    if ( !p->display ) return;
 
 #ifdef    NETWMDEBUG
     fprintf(stderr,
@@ -1775,6 +1796,7 @@ void NETRootInfo::moveResizeRequest(Window window, int x_root, int y_root,
 
 void NETRootInfo::moveResizeWindowRequest(Window window, int flags, int x, int y, int width, int height )
 {
+    if ( !p->display ) return;
 
 #ifdef    NETWMDEBUG
     fprintf(stderr,
@@ -1805,6 +1827,7 @@ void NETRootInfo::restackRequest(Window window, Window above, int detail)
 
 void NETRootInfo::restackRequest(Window window, RequestSource src, Window above, int detail, Time timestamp )
 {
+    if ( !p->display ) return;
 #ifdef    NETWMDEBUG
     fprintf(stderr,
 	    "NETRootInfo::restackRequest: requesting restack for 0x%lx (%lx, %d)\n",
@@ -1829,6 +1852,7 @@ void NETRootInfo::restackRequest(Window window, RequestSource src, Window above,
 
 void NETRootInfo2::sendPing( Window window, Time timestamp )
 {
+    if ( !p->display ) return;
     if (role != WindowManager) return;
 #ifdef   NETWMDEBUG
     fprintf(stderr, "NETRootInfo2::setPing: window 0x%lx, timestamp %lu\n",
@@ -1903,6 +1927,11 @@ unsigned long NETRootInfo::event(XEvent *ev )
 
 void NETRootInfo::event(XEvent *event, unsigned long* properties, int properties_size )
 {
+    if ( !p->display ) {
+	for ( int i = 0; i < properties_size; ++i )
+	    properties[ i ] = 0;
+	return;
+    }
     unsigned long props[ PROPERTIES_SIZE ] = { 0, 0, 0, 0, 0 };
     assert( PROPERTIES_SIZE == 5 ); // add elements above
     unsigned long& dirty = props[ PROTOCOLS ];
@@ -2173,6 +2202,7 @@ void NETRootInfo::event(XEvent *event, unsigned long* properties, int properties
 
 void NETRootInfo::update( const unsigned long dirty_props[] )
 {
+    if ( !p->display ) return;
     Atom type_ret;
     int format_ret;
     unsigned char *data_ret;
@@ -2873,7 +2903,7 @@ NETWinInfo::NETWinInfo(Display *display, Window window, Window rootWindow,
 
     this->role = role;
 
-    if (! netwm_atoms_created) create_atoms(p->display);
+    if (p->display && ! netwm_atoms_created) create_atoms(p->display);
 
     update(p->properties);
 }
@@ -2930,7 +2960,7 @@ NETWinInfo::NETWinInfo(Display *display, Window window, Window rootWindow,
 
     this->role = role;
 
-    if (! netwm_atoms_created) create_atoms(p->display);
+    if (p->display && ! netwm_atoms_created) create_atoms(p->display);
 
     update(p->properties);
 }
@@ -2976,6 +3006,7 @@ void NETWinInfo::setIcon(NETIcon icon, Bool replace) {
 }
 
 void NETWinInfo::setIconInternal(NETRArray<NETIcon>& icons, int& icon_count, Atom property, NETIcon icon, Bool replace) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     int proplen, i, sz, j;
@@ -3030,6 +3061,7 @@ void NETWinInfo::setIconInternal(NETRArray<NETIcon>& icons, int& icon_count, Ato
 
 
 void NETWinInfo::setIconGeometry(NETRect geometry) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     p->icon_geom = geometry;
@@ -3050,6 +3082,7 @@ void NETWinInfo::setIconGeometry(NETRect geometry) {
 
 
 void NETWinInfo::setExtendedStrut(const NETExtendedStrut& extended_strut ) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     p->extended_strut = extended_strut;
@@ -3074,6 +3107,7 @@ void NETWinInfo::setExtendedStrut(const NETExtendedStrut& extended_strut ) {
 
 
 void NETWinInfo::setStrut(NETStrut strut) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     p->strut = strut;
@@ -3090,6 +3124,7 @@ void NETWinInfo::setStrut(NETStrut strut) {
 
 
 void NETWinInfo::setState(unsigned long state, unsigned long mask) {
+    if ( !p->display ) return;
     if (p->mapping_state_dirty)
 	updateWMState();
 
@@ -3294,6 +3329,7 @@ void NETWinInfo::setState(unsigned long state, unsigned long mask) {
 
 
 void NETWinInfo::setWindowType(WindowType type) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     int len;
@@ -3408,6 +3444,7 @@ void NETWinInfo::setWindowType(WindowType type) {
 
 
 void NETWinInfo::setName(const char *name) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     delete [] p->name;
@@ -3422,6 +3459,7 @@ void NETWinInfo::setName(const char *name) {
 
 
 void NETWinInfo::setVisibleName(const char *visibleName) {
+    if ( !p->display ) return;
     if (role != WindowManager) return;
 
     delete [] p->visible_name;
@@ -3436,6 +3474,7 @@ void NETWinInfo::setVisibleName(const char *visibleName) {
 
 
 void NETWinInfo::setIconName(const char *iconName) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     delete [] p->icon_name;
@@ -3450,6 +3489,7 @@ void NETWinInfo::setIconName(const char *iconName) {
 
 
 void NETWinInfo::setVisibleIconName(const char *visibleIconName) {
+    if ( !p->display ) return;
     if (role != WindowManager) return;
 
     delete [] p->visible_icon_name;
@@ -3464,6 +3504,7 @@ void NETWinInfo::setVisibleIconName(const char *visibleIconName) {
 
 
 void NETWinInfo::setDesktop(int desktop) {
+    if ( !p->display ) return;
     if (p->mapping_state_dirty)
 	updateWMState();
 
@@ -3508,6 +3549,7 @@ void NETWinInfo::setDesktop(int desktop) {
 
 
 void NETWinInfo::setPid(int pid) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     p->pid = pid;
@@ -3518,6 +3560,7 @@ void NETWinInfo::setPid(int pid) {
 
 
 void NETWinInfo::setHandledIcons(Bool handled) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     p->handled_icons = handled;
@@ -3527,6 +3570,7 @@ void NETWinInfo::setHandledIcons(Bool handled) {
 }
 
 void NETWinInfo::setStartupId(const char* id) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     delete[] p->startup_id;
@@ -3537,6 +3581,7 @@ void NETWinInfo::setStartupId(const char* id) {
 }
 
 void NETWinInfo::setAllowedActions( unsigned long actions ) {
+    if ( !p->display ) return;
     if( role != WindowManager )
         return;
     long data[50];
@@ -3570,6 +3615,7 @@ void NETWinInfo::setAllowedActions( unsigned long actions ) {
 }
 
 void NETWinInfo::setKDESystemTrayWinFor(Window window) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     p->kde_system_tray_win_for = window;
@@ -3584,6 +3630,7 @@ void NETWinInfo::setKDEFrameStrut(NETStrut strut) {
 }
 
 void NETWinInfo::setFrameExtents(NETStrut strut) {
+    if ( !p->display ) return;
     if (role != WindowManager) return;
 
     p->frame_strut = strut;
@@ -3602,7 +3649,7 @@ void NETWinInfo::setFrameExtents(NETStrut strut) {
 
 
 void NETWinInfo::kdeGeometry(NETRect& frame, NETRect& window) {
-    if (p->win_geom.size.width == 0 || p->win_geom.size.height == 0) {
+    if (p->display && (p->win_geom.size.width == 0 || p->win_geom.size.height == 0)) {
 	Window unused;
 	int x, y;
 	unsigned int w, h, junk;
@@ -3664,6 +3711,7 @@ NETIcon NETWinInfo::iconInternal(NETRArray<NETIcon>& icons, int icon_count, int 
 }
 
 void NETWinInfo::setUserTime( Time time ) {
+    if ( !p->display ) return;
     if (role != Client) return;
 
     p->user_time = time;
@@ -3681,6 +3729,11 @@ unsigned long NETWinInfo::event(XEvent *ev )
 }
 
 void NETWinInfo::event(XEvent *event, unsigned long* properties, int properties_size ) {
+    if ( !p->display ) {
+	for ( int i = 0; i < properties_size; ++i )
+	    properties[ i ] = 0;
+	return;
+    }
     unsigned long props[ PROPERTIES_SIZE ] = { 0, 0 };
     assert( PROPERTIES_SIZE == 2 ); // add elements above
     unsigned long& dirty = props[ PROTOCOLS ];
@@ -3894,6 +3947,7 @@ void NETWinInfo::updateWMState() {
 }
 
 void NETWinInfo::update(const unsigned long dirty_props[]) {
+    if ( !p->display ) return;
     Atom type_ret;
     int format_ret;
     unsigned long nitems_ret, unused;
