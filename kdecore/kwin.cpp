@@ -990,6 +990,21 @@ void KWin::lowerWindow( WId win )
 #endif
 }
 
+void KWin::closeWindow( WId win )
+{
+#ifdef Q_WS_X11
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->close( win );
+#endif
+        return;
+    }
+    NETRootInfo info( qt_xdisplay(), NET::CloseWindow );
+    info.closeWindowRequest( win );
+#endif
+}
+
 void KWin::appStarted()
 {
 #ifdef Q_WS_X11

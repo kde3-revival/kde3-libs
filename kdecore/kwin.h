@@ -438,6 +438,15 @@ public:
     static void lowerWindow( WId win );
 
     /**
+     * Asks the window manager to close the given window, as its close
+     * button would (_NET_CLOSE_WINDOW; on Wayland kwin_wayland's close).
+     * This call is only for taskbars, pagers and similar tools that
+     * represent direct user actions.
+     * @since 3.5.11
+     */
+    static void closeWindow( WId win );
+
+    /**
      * @internal
      * Returns true if the WM uses IconicState also for windows
      * on inactive virtual desktops.
