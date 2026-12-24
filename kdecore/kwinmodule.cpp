@@ -33,6 +33,7 @@
 #include <klocale.h>
 #include <dcopclient.h>
 #include "netwm.h"
+#include "kxerrorhandler.h"
 #include "config.h"
 #ifdef HAVE_WAYLAND_CLIENT
 #include "kwinwayland_p.h"
@@ -79,6 +80,7 @@ public:
 	(void ) kapp->desktop(); //trigger desktop widget creation to select root window events
         activate();
 	updateStackingOrder();
+        readScreenDesktops();
     }
     ~KWinModulePrivate()
     {
@@ -102,6 +104,9 @@ public:
     QValueList<WId> possibleStrutWindows;
     bool strutSignalConnected;
     int what;
+    QValueList< QPair< QRect, int > > screenDesktops; // _KDE_NET_SCREEN_DESKTOPS
+
+    bool readScreenDesktops(); // true if they changed
 
     void addClient(Window);
     void removeClient(Window);
@@ -116,6 +121,71 @@ public:
     QSize numberOfViewports(int desktop) const;
     QPoint currentViewport(int desktop) const;
 };
+
+static Atom screenDesktopsAtom()
+{
+    static Atom atom = None;
+    if ( atom == None )
+        atom = XInternAtom( qt_xdisplay(), "_KDE_NET_SCREEN_DESKTOPS", False );
+    return atom;
+}
+
+static Atom wmCheckAtom()
+{
+    static Atom atom = None;
+    if ( atom == None )
+        atom = XInternAtom( qt_xdisplay(), "_NET_SUPPORTING_WM_CHECK", False );
+    return atom;
+}
+
+/*
+ KWin's desktops per monitor: _KDE_NET_SCREEN_DESKTOPS, x, y, width, height
+ and desktop (CARDINALs) of every monitor, absent in classic mode.  KWin sets
+ it on its _NET_SUPPORTING_WM_CHECK window too: believed only from the
+ running window manager (another one leaves the root property behind).
+ Malformed: classic mode.
+*/
+bool KWinModulePrivate::readScreenDesktops()
+{
+    QValueList< QPair< QRect, int > > screens;
+    Atom type;
+    int format;
+    unsigned long count, after;
+    unsigned char* data = 0;
+    Window wm = None;
+    if ( XGetWindowProperty( qt_xdisplay(), qt_xrootwin(), wmCheckAtom(), 0, 1, False, XA_WINDOW,
+             &type, &format, &count, &after, &data ) == Success
+        && data && type == XA_WINDOW && format == 32 && count == 1 )
+        wm = *reinterpret_cast< Window* >( data );
+    if ( data ) {
+        XFree( data );
+        data = 0;
+    }
+    KXErrorHandler handler; // (the window may be gone)
+    bool valid = wm != None
+        && XGetWindowProperty( qt_xdisplay(), wm, screenDesktopsAtom(), 0, 5 * 64, False,
+               XA_CARDINAL, &type, &format, &count, &after, &data ) == Success
+        && data && type == XA_CARDINAL && format == 32 && after == 0 && count > 0 && count % 5 == 0;
+    if ( valid ) {
+        const long* l = reinterpret_cast< long* >( data );
+        const int desktops = numberOfDesktops();
+        for ( unsigned long i = 0; i + 4 < count && valid; i += 5 ) {
+            if ( l[ i + 2 ] <= 0 || l[ i + 3 ] <= 0 || l[ i + 2 ] > 65535 || l[ i + 3 ] > 65535
+                || l[ i + 4 ] < 1 || l[ i + 4 ] > desktops )
+                valid = false;
+            screens.append( qMakePair( QRect( l[ i ], l[ i + 1 ], l[ i + 2 ], l[ i + 3 ] ),
+                int( l[ i + 4 ] )));
+        }
+    }
+    if ( data )
+        XFree( data );
+    if ( handler.error( true ) || !valid )
+        screens.clear();
+    if ( screens == screenDesktops )
+        return false;
+    screenDesktops = screens;
+    return true;
+}
 
 KWinModule::KWinModule( QObject* parent )
     : QObject( parent, "kwin_module" )
@@ -168,6 +238,7 @@ void KWinModule::init(int what)
             connect( wl, SIGNAL( stackingOrderChanged()), SIGNAL( stackingOrderChanged()));
             connect( wl, SIGNAL( workAreaChanged()), SIGNAL( workAreaChanged()));
             connect( wl, SIGNAL( strutChanged()), SIGNAL( strutChanged()));
+            connect( wl, SIGNAL( screenDesktopsChanged()), SIGNAL( screenDesktopsChanged()));
         }
 #endif
         return;
@@ -270,6 +341,14 @@ bool KWinModulePrivate::x11Event( XEvent * ev )
         bool old_showing_desktop = showingDesktop();
         unsigned long m[ 5 ];
 	NETRootInfo::event( ev, m, 5 );
+        // (the desktops' count limits them)
+        if (( ev->type == PropertyNotify && ( ev->xproperty.atom == screenDesktopsAtom()
+                || ev->xproperty.atom == wmCheckAtom()))
+            || (( m[ PROTOCOLS ] & NumberOfDesktops ) && numberOfDesktops() != old_number_of_desktops )) {
+            if ( readScreenDesktops())
+                for ( QPtrListIterator<KWinModule> mit( modules ); mit.current(); ++mit )
+                    emit (*mit)->screenDesktopsChanged();
+        }
 
 	if (( m[ PROTOCOLS ] & CurrentDesktop ) && currentDesktop() != old_current_desktop )
 	    for ( QPtrListIterator<KWinModule> mit( modules ); mit.current(); ++mit )
@@ -425,6 +504,38 @@ int KWinModule::numberOfDesktops() const
         return 1;
     }
     return d->numberOfDesktops();
+}
+
+QValueList< QPair< QRect, int > > KWinModule::screenDesktops() const
+{
+    if ( !d ) {
+        QValueList< QPair< QRect, int > > screens;
+        // kwin_wayland: its outputs, with desktops per output (PerMonitor)
+        KWINMODULE_WAYLAND(
+            const QValueList<int>& sd = wl->screenDesktops();
+            for( unsigned int i = 0; wl->desktopsPerOutput() && i + 5 <= sd.count(); i += 5 ) {
+                if( sd[ i + 2 ] <= 0 || sd[ i + 3 ] <= 0
+                    || sd[ i + 4 ] < 1 || sd[ i + 4 ] > wl->numberOfDesktops()) {
+                    screens.clear(); // malformed: one desktop
+                    break;
+                }
+                screens.append( qMakePair( QRect( sd[ i ], sd[ i + 1 ], sd[ i + 2 ], sd[ i + 3 ] ),
+                    sd[ i + 4 ] ));
+            }
+        )
+        return screens;
+    }
+    return d->screenDesktops;
+}
+
+int KWinModule::screenDesktop( const QPoint& p ) const
+{
+    QValueList< QPair< QRect, int > > screens = screenDesktops();
+    for ( QValueList< QPair< QRect, int > >::ConstIterator it = screens.begin();
+          it != screens.end(); ++it )
+        if ( (*it).first.contains( p ))
+            return (*it).second;
+    return currentDesktop();
 }
 
 QSize KWinModule::numberOfViewports(int desktop) const

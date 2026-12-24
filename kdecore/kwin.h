@@ -391,6 +391,16 @@ public:
     static void setCurrentDesktop( int desktop );
 
     /**
+     * Shows @p desktop on the monitor containing @p p (global coordinates;
+     * the pointer's monitor if none does) when the window manager switches
+     * the desktops of the monitors one by one (KWinModule::screenDesktops()
+     * not empty), else on all monitors as setCurrentDesktop().
+     * X11: KWin's _KDE_NET_SCREEN_DESKTOP message.
+     * @since 3.5.11
+     */
+    static void setScreenDesktop( int desktop, const QPoint& p );
+
+    /**
      * Convenience function to set the current viewport to @p viewport.
      * See NETRootInfo.
      * @param desktop the number of the new desktop

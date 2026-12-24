@@ -93,6 +93,9 @@ public:
     QRect workArea( int desktop ) const;
     // x, y, width, height and the desktop of each output (_KDE_NET_SCREEN_DESKTOPS)
     const QValueList<int>& screenDesktops() const { return screens; }
+    // each output switches its own desktop (kwin_wayland's PerMonitor;
+    // a version 2 kde3_wm_v1 does not say: true)
+    bool desktopsPerOutput() const { return per_output; }
 
     // NET::States <-> kde3-shell's states
     static unsigned long netState( unsigned int states );
@@ -150,6 +153,7 @@ public: // for the listeners
     int new_count, new_current;
     QStringList new_names;
     QValueList<int> new_screens;
+    int new_per_output; // -1: not sent
     WId new_active;
     QValueList<WId> new_stacking;
     QValueList<QRect> new_areas;
@@ -178,6 +182,7 @@ private:
     int count, current;
     QStringList names;
     QValueList<int> screens;
+    bool per_output;
     QValueList<QRect> areas; // by desktop, from 1
 };
 

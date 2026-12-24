@@ -25,6 +25,8 @@
 
 #include <qobject.h>
 #include <qvaluelist.h>
+#include <qpair.h>
+#include <qrect.h>
 #include "kdelibs_export.h"
 
 #ifdef Q_OS_UNIX
@@ -150,6 +152,30 @@ public:
      * @return the number of virtual desktops
      **/
     int numberOfDesktops() const;
+
+    /**
+     * The desktop each monitor shows when the window manager switches the
+     * desktops of the monitors one by one (KWin's "desktops per monitor",
+     * kwin_wayland's outputs): each monitor's geometry and its desktop, in
+     * the window manager's order.  Empty when one desktop is shown on all
+     * monitors (currentDesktop()).  currentDesktop() is then the desktop of
+     * the active monitor (the one of the active window, else the one
+     * switched last).
+     *
+     * X11: KWin's _KDE_NET_SCREEN_DESKTOPS (of the running window manager
+     * only).
+     * @see screenDesktop(), KWin::setScreenDesktop()
+     * @since 3.5.11
+     **/
+    QValueList< QPair< QRect, int > > screenDesktops() const;
+
+    /**
+     * The desktop shown on the monitor containing @p p (global
+     * coordinates); currentDesktop() if one desktop is shown on all
+     * monitors, or no monitor contains @p p.
+     * @since 3.5.11
+     **/
+    int screenDesktop( const QPoint& p ) const;
 
     /**
      * Returns the number of viewports in x and y direction
@@ -341,6 +367,14 @@ signals:
      * @since 3.5
      */
     void currentDesktopViewportChanged(int desktop, const QPoint& viewport);
+
+    /**
+     * The desktop of a monitor changed, or the monitors, or the mode
+     * (screenDesktops() empty or not).  A change of currentDesktop() is
+     * signalled by currentDesktopChanged() too.
+     * @since 3.5.11
+     */
+    void screenDesktopsChanged();
 
 protected:
     virtual void connectNotify( const char* signal );

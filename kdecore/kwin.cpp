@@ -902,6 +902,51 @@ void KWin::setCurrentDesktop( int desktop )
 #endif
 }
 
+void KWin::setScreenDesktop( int desktop, const QPoint& p )
+{
+#ifdef Q_WS_X11
+    if( KApplication::isWayland() ) {
+#ifdef HAVE_WAYLAND_CLIENT
+        // (kwin_wayland switches all outputs without desktops per output)
+        if( KWinWaylandBackend* wl = KWinWaylandBackend::self())
+            wl->setOutputDesktop( desktop, p );
+#endif
+        return;
+    }
+    // KWin in classic mode switches all monitors at the message, another
+    // window manager knows only _NET_CURRENT_DESKTOP: the message only with
+    // desktops per monitor, as KWinModule::screenDesktops() sees them
+    Atom screens = XInternAtom( qt_xdisplay(), "_KDE_NET_SCREEN_DESKTOPS", False );
+    Atom type = None;
+    int format;
+    unsigned long count, after;
+    unsigned char* data = 0;
+    bool perScreen = XGetWindowProperty( qt_xdisplay(), qt_xrootwin(), screens, 0, 1, False,
+            XA_CARDINAL, &type, &format, &count, &after, &data ) == Success
+        && type == XA_CARDINAL && count > 0;
+    if( data )
+        XFree( data );
+    if( !perScreen ) {
+        setCurrentDesktop( desktop );
+        return;
+    }
+    XEvent e;
+    memset( &e, 0, sizeof( e ));
+    e.xclient.type = ClientMessage;
+    e.xclient.display = qt_xdisplay();
+    e.xclient.window = qt_xrootwin();
+    e.xclient.message_type = XInternAtom( qt_xdisplay(), "_KDE_NET_SCREEN_DESKTOP", False );
+    e.xclient.format = 32;
+    e.xclient.data.l[ 0 ] = desktop;
+    e.xclient.data.l[ 1 ] = p.x();
+    e.xclient.data.l[ 2 ] = p.y();
+    e.xclient.data.l[ 3 ] = qt_x_time;
+    XSendEvent( qt_xdisplay(), qt_xrootwin(), False,
+        SubstructureRedirectMask | SubstructureNotifyMask, &e );
+    XFlush( qt_xdisplay());
+#endif
+}
+
 void KWin::setCurrentDesktopViewport( int desktop, QPoint viewport )
 {
 #ifdef Q_WS_X11

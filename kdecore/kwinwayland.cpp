@@ -243,9 +243,15 @@ static void wm_work_area( void* data, kde3_wm_v1*, uint32_t desktop, int32_t x, 
     b->areas_changed = true;
 }
 
+static void wm_desktops_per_output( void* data, kde3_wm_v1*, uint32_t per_output )
+{
+    be( data )->new_per_output = per_output != 0 ? 1 : 0;
+}
+
 static const kde3_wm_v1_listener wm_listener = {
     wm_number_of_desktops, wm_desktop_name, wm_current_desktop, wm_screen_desktops,
-    wm_active_window, wm_stacking_order, wm_window, wm_done, wm_work_area
+    wm_active_window, wm_stacking_order, wm_window, wm_done, wm_work_area,
+    wm_desktops_per_output
 };
 
 static void registry_global( void* data, wl_registry* registry, uint32_t name, const char* iface,
@@ -280,10 +286,11 @@ KWinWaylandBackend* KWinWaylandBackend::self()
 }
 
 KWinWaylandBackend::KWinWaylandBackend( wl_display* d )
-    : QObject( NULL, "kwin_wayland_backend" ), new_count( 0 ), new_current( 0 ), new_active( 0 ),
+    : QObject( NULL, "kwin_wayland_backend" ), new_count( 0 ), new_current( 0 ), new_per_output( -1 ),
+      new_active( 0 ),
       names_changed( false ), screens_changed( false ), stacking_changed( false ),
       areas_changed( false ),
-      display( d ), wm( NULL ), active( 0 ), count( 1 ), current( 1 )
+      display( d ), wm( NULL ), active( 0 ), count( 1 ), current( 1 ), per_output( true )
 {
     all.setAutoDelete( true );
     // the first state at once, on a queue of our own: Qt's events wait
@@ -321,7 +328,7 @@ void KWinWaylandBackend::globalAdded( wl_registry* registry, unsigned int name, 
 {
     if( wm == NULL && strcmp( iface, kde3_wm_v1_interface.name ) == 0 ) {
         wm = static_cast< kde3_wm_v1* >( wl_registry_bind( registry, name, &kde3_wm_v1_interface,
-            QMIN( version, 2u )));
+            QMIN( version, 3u )));
         kde3_wm_v1_add_listener( wm, &wm_listener, this );
     }
 }
@@ -397,6 +404,11 @@ void KWinWaylandBackend::rootDone()
     if( names_changed )
         names = new_names;
     bool screens_now = screens_changed;
+    if( new_per_output != -1 && ( new_per_output != 0 ) != per_output ) {
+        per_output = new_per_output != 0;
+        screens_now = true;
+    }
+    new_per_output = -1;
     if( screens_changed )
         screens = new_screens;
     bool stacking_now = stacking_changed;

@@ -183,7 +183,7 @@
     </request>
   </interface>
 
-  <interface name="kde3_wm_v1" version="2">
+  <interface name="kde3_wm_v1" version="3">
     <description summary="the windows of everybody and the desktops (NETWM's root window)">
       What a taskbar, a pager and kdelibs' KWinModule saw on X11 through
       the root window's properties (_NET_CLIENT_LIST_STACKING,
@@ -288,6 +288,18 @@
       <arg name="y" type="int"/>
       <arg name="width" type="int"/>
       <arg name="height" type="int"/>
+    </event>
+
+    <event name="desktops_per_output" since="3">
+      <description summary="whether each output shows its own desktop">
+        1: each output switches its own desktop (KWin's desktops per
+        monitor: _KDE_NET_SCREEN_DESKTOPS is set); 0: all outputs show the
+        current desktop (classic mode: no _KDE_NET_SCREEN_DESKTOPS).
+        screen_desktops lists the outputs in both modes.  Sent on bind and
+        when it changes, before screen_desktops.  A version 2 client
+        does not know: it may take 1.
+      </description>
+      <arg name="per_output" type="uint"/>
     </event>
   </interface>
 
