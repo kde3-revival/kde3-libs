@@ -259,6 +259,8 @@ QRect workArea( int screen )
 {
     const QRect monitor = QApplication::desktop()->screenGeometry( screen );
     Display* dpy = qt_xdisplay();
+    if ( dpy == 0 ) // Wayland: Qt's work area of the monitor (the compositor's)
+        return QApplication::desktop()->availableGeometry( screen ) & monitor;
     QRect area = monitor;
     Atom type;
     int format;
@@ -890,10 +892,13 @@ bool KBalloon::isTranslucent() const
 void KBalloon::createWindow()
 {
     d->created = true;
-    Display* dpy = x11Display();
+    // Wayland (no X display): the mask and Qt's painting, the type and
+    // the states through KWin (the compositor gives a notification no
+    // focus)
+    Display* dpy = qt_xdisplay();
     const int screen = x11Screen();
 #ifdef HAVE_XRENDER
-    Visual* visual = compositing( dpy, screen ) ? argbVisual( dpy, screen ) : 0;
+    Visual* visual = dpy != 0 && compositing( dpy, screen ) ? argbVisual( dpy, screen ) : 0;
     if ( visual != 0 ) {
         XSetWindowAttributes a;
         a.background_pixel = 0; // transparent
@@ -917,6 +922,10 @@ void KBalloon::createWindow()
     KWin::setType( w, NET::Notification );
     KWin::setState( w, NET::SkipTaskbar | NET::SkipPager | NET::KeepAbove );
     KWin::setOnAllDesktops( w, true );
+    if ( dpy == 0 ) {
+        buildContents();
+        return;
+    }
     // no focus: the input hint off, no WM_TAKE_FOCUS
     XWMHints* hints = XGetWMHints( dpy, w );
     XWMHints h;
