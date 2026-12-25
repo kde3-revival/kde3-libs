@@ -32,6 +32,7 @@
 #include <kwin.h> 
 #include <kwinmodule.h> 
 #include <qxembed.h> 
+#include <X11/Xlib.h>
 #endif
 
 #include <kiconloader.h>
@@ -44,12 +45,15 @@
 #define KSYSTEMTRAY_SNI 1
 #endif
 
+class KSystemTraySNI;
+
 class KSystemTrayPrivate
 {
 public:
     KSystemTrayPrivate()
     {
         actionCollection = 0;
+        sni = 0;
     }
 
     ~KSystemTrayPrivate()
@@ -58,6 +62,7 @@ public:
     }
 
     KActionCollection* actionCollection;
+    KSystemTraySNI* sni; // (Wayland)
     bool on_all_desktops; // valid only when the parent widget was hidden
 };
 
@@ -77,7 +82,7 @@ KSystemTray::KSystemTray( QWidget* parent, const char* name )
 #ifdef KSYSTEMTRAY_SNI
     // Wayland has no tray of embedded windows: the icon is a StatusNotifierItem
     if( KApplication::isWayland() )
-        new KSystemTraySNI( this );
+        d->sni = new KSystemTraySNI( this );
 #endif
     setBackgroundMode(X11ParentRelative);
     setBackgroundOrigin(WindowOrigin);
@@ -340,6 +345,34 @@ QPixmap KSystemTray::loadIcon( const QString &icon, KInstance *instance )
     KConfigGroupSaver configSaver(appCfg, "System Tray");
     int iconWidth = appCfg->readNumEntry("systrayIconWidth", 22);
     return instance->iconLoader()->loadIcon( icon, KIcon::Panel, iconWidth );
+}
+
+bool KSystemTray::isDocked() const
+{
+#ifdef KSYSTEMTRAY_SNI
+    if( d->sni )
+        return d->sni->isDocked();
+#endif
+#ifdef Q_WS_X11
+    // a tray (the owner of the freedesktop.org system tray selection) took
+    // the window (reparented)
+    if( !isVisible() || qt_xdisplay() == 0 )
+        return false;
+    QCString selection;
+    selection.sprintf( "_NET_SYSTEM_TRAY_S%d", x11Screen() );
+    if( XGetSelectionOwner( qt_xdisplay(), XInternAtom( qt_xdisplay(), selection.data(), False ) ) == None )
+        return false;
+    Window root = 0, parent = 0;
+    Window* children = 0;
+    unsigned int count = 0;
+    if( !XQueryTree( qt_xdisplay(), winId(), &root, &parent, &children, &count ) )
+        return false;
+    if( children )
+        XFree( children );
+    return parent != 0 && parent != root;
+#else
+    return false;
+#endif
 }
 
 void KSystemTray::setPixmap( const QPixmap& p )

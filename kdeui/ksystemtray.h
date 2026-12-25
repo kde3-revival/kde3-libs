@@ -104,6 +104,15 @@ public:
     virtual void setPixmap( const QPixmap& icon );
 
     /**
+     * Whether a system tray shows the icon: on X11 a tray took its window
+     * (embedded), on Wayland a tray took its StatusNotifierItem.  An
+     * application that starts hidden in the tray shows its window when
+     * this stays false.
+     * @since 3.5.11
+     */
+    bool isDocked() const;
+
+    /**
      * Changes the tray's text description (which can be seen e.g. in the systray
      * configuration dialog). The default value is KAboutData::programName().
      */

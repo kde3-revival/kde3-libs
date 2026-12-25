@@ -659,6 +659,10 @@ bool KBalloon::Private::anchorFor( bool above, bool left, QPoint* tip, int* scre
     QWidget* w = widget;
     if ( w == 0 || !w->isVisible() )
         return false;
+    // Wayland: a client does not know where its windows are (a tray icon
+    // is the tray's): the corner, as without an anchor
+    if ( qt_xdisplay() == 0 && w->isTopLevel() )
+        return false;
     const QRect r( w->mapToGlobal( QPoint( 0, 0 ) ), w->size() );
     *screen = screenOf( r.center() );
     const QRect s = QApplication::desktop()->screenGeometry( *screen );

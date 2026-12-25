@@ -66,6 +66,9 @@ public:
     void menuMethod( const char* method, _GVariant* parameters, _GDBusMethodInvocation* invocation );
     _GVariant* menuProperty( const char* name );
     void registerItem();
+    // the watcher took the item (a tray shows it)
+    bool isDocked() const { return docked; }
+    void setDocked( bool d ) { docked = d; }
 
 private slots:
     void poll();
@@ -103,6 +106,7 @@ private:
     unsigned int itemObject, menuObject, watcherWatch;
     QTimer* pollTimer;
     bool updateScheduled;
+    bool docked;
     // what the properties give
     QByteArray iconData;        // ARGB32, network order
     int iconWidth, iconHeight;

@@ -216,10 +216,21 @@ static void watcherAppeared( GDBusConnection*, const gchar*, const gchar*, gpoin
         sni->registerItem();
 }
 
-static void registered( GObject* source, GAsyncResult* result, gpointer )
+static void watcherVanished( GDBusConnection*, const gchar*, gpointer data )
+{
+    KSystemTraySNI* sni = static_cast<KSystemTraySNIRef*>( data )->sni;
+    if( sni )
+        sni->setDocked( false );
+}
+
+static void registered( GObject* source, GAsyncResult* result, gpointer data )
 {
     GError* error = 0;
     GVariant* reply = g_dbus_connection_call_finish( G_DBUS_CONNECTION( source ), result, &error );
+    KSystemTraySNI* sni = static_cast<KSystemTraySNIRef*>( data )->sni;
+    if( sni )
+        sni->setDocked( reply != 0 );
+    refDrop( data );
     if( reply )
         g_variant_unref( reply );
     else
@@ -275,7 +286,7 @@ public:
 
 KSystemTraySNI::KSystemTraySNI( KSystemTray* t )
     : QObject( t, "KSystemTraySNI" ), tray( t ), connection( 0 ), ref( 0 ),
-      itemObject( 0 ), menuObject( 0 ), watcherWatch( 0 ), updateScheduled( false ),
+      itemObject( 0 ), menuObject( 0 ), watcherWatch( 0 ), updateScheduled( false ), docked( false ),
       iconWidth( 0 ), iconHeight( 0 ), pendingButton( 0 ), pendingDelta( 0 ),
       pendingHorizontal( false ), lastX( 0 ), lastY( 0 ), capturing( false ),
       nextId( 1 ), revision( 1 )
@@ -331,7 +342,7 @@ void KSystemTraySNI::connectBus()
     updateIcon( false );
     // (the watcher may come later, or come again: kicker restarted)
     watcherWatch = g_bus_watch_name_on_connection( connection, WatcherName, G_BUS_NAME_WATCHER_FLAGS_NONE,
-                                                   watcherAppeared, 0, refTake( ref ), refDrop );
+                                                   watcherAppeared, watcherVanished, refTake( ref ), refDrop );
     pollTimer->start( PollInterval );
 }
 
@@ -340,6 +351,7 @@ void KSystemTraySNI::disconnectBus()
     if( !connection )
         return;
     pollTimer->stop();
+    docked = false;
     g_bus_unwatch_name( watcherWatch );
     if( itemObject )
         g_dbus_connection_unregister_object( connection, itemObject );
@@ -362,7 +374,7 @@ void KSystemTraySNI::registerItem()
     g_dbus_connection_call( connection, WatcherName, "/StatusNotifierWatcher", WatcherName,
                             "RegisterStatusNotifierItem",
                             g_variant_new( "(s)", g_dbus_connection_get_unique_name( connection ) ),
-                            0, G_DBUS_CALL_FLAGS_NONE, -1, 0, registered, 0 );
+                            0, G_DBUS_CALL_FLAGS_NONE, -1, 0, registered, refTake( ref ) );
 }
 
 void KSystemTraySNI::emitSignal( const char* name )
